@@ -280,7 +280,7 @@ git pull
 npm install
 ```
 
-Then restart Vault: **Settings → Connection → Restart**, or `Ctrl + C` in the terminal and `npm start` again. Your account, library and settings (`server/config.json`, `server/data/`) are kept.
+Then restart Vault: **Settings → Connection → Restart**, or `Ctrl + C` in the terminal and `npm start` again. Your account, library and settings (`server/config.json`, `server/data/`) are kept. If `git pull` says local changes "would be overwritten by merge", see [Troubleshooting](#install-problems).
 
 If the update brings new or changed [Terms of Use](https://kokonut-dev.github.io/Vault-V2/terms.html), everyone is asked to read and accept them the next time they sign in or pick their profile. Nothing works for that profile until they do (the server refuses its requests, including from Subsonic apps).
 
@@ -443,6 +443,27 @@ npm 12 only runs install scripts you've approved. Vault approves ffmpeg-static i
 
 **`Port 4000 is already in use`**
 Another Vault (or another app) is running on it. Close it, or move Vault to another port: set `"server": { "port": 4005 }` in `server/config.json` and restart. (Before the setup wizard has run there's no config file yet, so use `VAULT_PORT=4005 npm start`, or in Windows PowerShell `$env:VAULT_PORT=4005; npm start`.) Then use `http://localhost:4005` in the app.
+
+**`git pull` fails: "Your local changes to the following files would be overwritten by merge"**
+This usually happens when `npm install` has rewritten `package.json` or `package-lock.json` (often in `server/`). Throw those local changes away, then update:
+
+```bash
+cd Vault-V2
+git checkout -- package.json package-lock.json server/package.json server/package-lock.json
+git pull
+npm install
+```
+
+If git names other files, override every local change and match GitHub exactly:
+
+```bash
+cd Vault-V2
+git fetch origin
+git reset --hard origin/main
+npm install
+```
+
+This only discards edits to Vault's own files. Your account, library, settings and media (`server/config.json`, `server/data/`, `server/.env`, your media folders) aren't tracked by git, so they're kept. Both commands work the same in Windows PowerShell. Then restart Vault.
 
 ### Using Vault
 
