@@ -75,7 +75,7 @@ function renderVideoDetail(container, item) {
         </div>
         <div style="display:flex; gap:8px; margin-top:16px;">
           <button class="btn btn-primary" id="play-btn" style="flex:1;">${icon('play', { size: 18 })}<span>Play</span></button>
-          <button class="btn btn-secondary" id="fav-btn" aria-label="${store.get('favourites').includes(item.id) ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${store.get('favourites').includes(item.id)}">${icon(store.get('favourites').includes(item.id) ? 'heart-filled' : 'heart', { size: 18 })}</button>
+          <button class="btn btn-secondary" id="fav-btn" aria-label="${store.get('favourites').includes(item.id) ? 'Remove from Liked' : 'Like'}" aria-pressed="${store.get('favourites').includes(item.id)}">${icon(store.get('favourites').includes(item.id) ? 'heart-filled' : 'heart', { size: 18 })}</button>
         </div>
       </div>
       
@@ -131,12 +131,12 @@ function renderVideoDetail(container, item) {
     const isFav = store.toggleFavourite(item.id);
     setIcon(btn, isFav ? 'heart-filled' : 'heart', { size: 18 });
     btn.setAttribute('aria-pressed', String(isFav));
-    btn.setAttribute('aria-label', isFav ? 'Remove from favourites' : 'Add to favourites');
+    btn.setAttribute('aria-label', isFav ? 'Remove from Liked' : 'Like');
     try {
       if (isFav) await api.addFavourite(item.id);
       else await api.removeFavourite(item.id);
     } catch {}
-    toast.info(isFav ? 'Added to favourites' : 'Removed from favourites');
+    toast.info(isFav ? 'Liked — find it under Liked Songs' : 'Removed from Liked');
   });
   
   container.querySelector('#more-info').addEventListener('click', async () => {
@@ -236,7 +236,7 @@ function renderMusicDetail(container, item) {
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-primary" id="play-btn">${icon('play', { size: 18 })}<span>Play ${isAlbumView ? 'Album' : ''}</span></button>
           <button class="btn btn-secondary" id="shuffle-btn">${icon('shuffle', { size: 18 })}<span>Shuffle</span></button>
-          <button class="btn btn-secondary" id="fav-btn" aria-label="${store.get('favourites').includes(item.id) ? 'Remove from favourites' : 'Add to favourites'}" aria-pressed="${store.get('favourites').includes(item.id)}">${icon(store.get('favourites').includes(item.id) ? 'heart-filled' : 'heart', { size: 18 })}</button>
+          <button class="btn btn-secondary" id="fav-btn" aria-label="${store.get('favourites').includes(item.id) ? 'Remove from Liked' : 'Like'}" aria-pressed="${store.get('favourites').includes(item.id)}">${icon(store.get('favourites').includes(item.id) ? 'heart-filled' : 'heart', { size: 18 })}</button>
           ${!canEditDetails() ? '' : isAlbumView ? `<button class="btn btn-secondary" id="edit-album-btn">${icon('pencil', { size: 16 })}<span>Edit album</span></button>` : `<button class="btn btn-secondary" id="edit-track-btn">${icon('pencil', { size: 16 })}<span>Edit details</span></button>`}
         </div>
         ${isAlbumView ? '<p class="row-meta">Drag rows or use the ↑ ↓ buttons to reorder — new track numbers are saved for the whole album. “Edit” changes a single track’s details.</p>' : ''}
@@ -345,7 +345,7 @@ function renderMusicDetail(container, item) {
     const isFav = store.toggleFavourite(item.id);
     setIcon(btn, isFav ? 'heart-filled' : 'heart', { size: 18 });
     btn.setAttribute('aria-pressed', String(isFav));
-    btn.setAttribute('aria-label', isFav ? 'Remove from favourites' : 'Add to favourites');
+    btn.setAttribute('aria-label', isFav ? 'Remove from Liked' : 'Like');
     try {
       if (isFav) await api.addFavourite(item.id);
       else await api.removeFavourite(item.id);

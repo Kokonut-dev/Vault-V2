@@ -82,10 +82,17 @@ function selectionBar() {
     window.dispatchEvent(new CustomEvent('vault:add-to-playlist', { detail: { items: selectedItems() } }));
   });
   bar.querySelector('[data-sel="queue"]').addEventListener('click', () => {
+    // The queue plays audio; films and videos in the selection are skipped.
     const items = selectedItems();
-    items.forEach(item => store.addToQueue(item));
-    toast.success(`Queued ${items.length} item${items.length === 1 ? '' : 's'}`);
-    toggleQueue(true);
+    const audio = items.filter(item => item.type === 'music' || item.type === 'audiobook' || item.type === 'podcast');
+    audio.forEach(item => store.addToQueue(item));
+    const skipped = items.length - audio.length;
+    if (!audio.length) {
+      toast.info('Only songs, audiobooks and podcasts can go in the queue');
+    } else {
+      toast.undo(`Queued ${audio.length} item${audio.length === 1 ? '' : 's'}${skipped ? ` (${skipped} video${skipped === 1 ? '' : 's'} skipped)` : ''}`,
+        () => toggleQueue(true), { title: 'Queue', label: 'Show queue', duration: 5000 });
+    }
     setSelectionMode(false);
   });
   bar.querySelector('[data-sel="delete"]').addEventListener('click', async () => {
@@ -524,10 +531,6 @@ function initPlayerExtras() {
     wireSleepMenu(menu);
   });
 
-  window.addEventListener('vault:keyboard', (event) => {
-    const key = event.detail?.key;
-    if (key === 's' && event.detail?.shiftKey) toggleQueue();
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -536,7 +539,12 @@ function initPlayerExtras() {
 function initGridKeyboardNav() {
   document.addEventListener('keydown', (event) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target;
+    // Only the page's own cards, or nothing focused yet: arrows in the
+    // sidebar, the queue panel, Now Playing or a menu stay theirs.
+    const inView = target instanceof Element && target.closest('#view-container');
+    if (!inView && target !== document.body && target !== document.documentElement) return;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable) return;
     if (document.querySelector('.modal-backdrop.active')) return;
 

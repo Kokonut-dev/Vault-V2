@@ -269,8 +269,9 @@ export async function renderArtist(container, name) {
     container.querySelector('#artist-shuffle').addEventListener('click', () => shuffle(queue));
     container.querySelector('#artist-queue').addEventListener('click', () => {
       queue.forEach(item => store.addToQueue(item));
-      toast.success(`Added ${plural(queue.length, 'track')} to the queue`);
-      window.dispatchEvent(new CustomEvent('vault:queue-refresh'));
+      toast.undo(`Added ${plural(queue.length, 'track')} to the queue`,
+        () => window.dispatchEvent(new CustomEvent('vault:queue-toggle', { detail: { show: true } })),
+        { title: 'Queue', label: 'Show queue', duration: 5000 });
     });
 
     container.querySelectorAll('.artist-album').forEach((section) => {

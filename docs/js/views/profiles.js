@@ -128,7 +128,7 @@ export async function renderProfiles(container) {
   container.innerHTML = `
     <div class="page-header">
       <h1 class="page-title">${icon('user', { size: 26 })}<span>Who's watching?</span></h1>
-      <p class="page-subtitle">Each profile keeps its own favourites, history, playlists and resume points</p>
+      <p class="page-subtitle">Each profile keeps its own likes, history, playlists and resume points</p>
     </div>
     <div class="profile-picker">
       ${profiles.map(profile => {
@@ -436,7 +436,7 @@ export async function deleteProfile(profile) {
   // confirmDialog resolves { confirmed, checked }; the object is always truthy.
   const { confirmed } = await confirmDialog({
     title: `Delete profile "${profile.name}"?`,
-    message: 'Its favourites, history, playlists, watchlist and resume points are deleted, and devices using it are signed out. Files in the library are never touched.',
+    message: 'Its likes, history, playlists, watchlist and resume points are deleted, and devices using it are signed out. Files in the library are never touched.',
     confirmLabel: 'Delete profile',
     danger: true,
   });

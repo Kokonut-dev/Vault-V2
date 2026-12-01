@@ -10,6 +10,8 @@ import { recoverFromStaleModule, installStaleModuleGuard, isStaleModuleError } f
 export class Router {
   constructor() {
     this.routes = new Map();
+    // Old paths that now live elsewhere (addRedirect), e.g. /favourites → /liked.
+    this.redirects = new Map();
     this.currentRoute = null;
     this.basePath = getBasePath();
     this.useHash = false;
@@ -57,6 +59,15 @@ export class Router {
   addRoute(path, handler) {
     const normalized = this.normalizePath(path);
     this.routes.set(normalized, handler);
+  }
+
+  /**
+   * Send an old path to its new home: the URL is rewritten in place (no extra
+   * history entry, ?query and #fragment kept) and the new page renders, so
+   * bookmarks and links to a removed page keep working.
+   */
+  addRedirect(from, to) {
+    this.redirects.set(this.normalizePath(from), this.normalizePath(to));
   }
 
   normalizePath(path) {
@@ -176,7 +187,18 @@ export class Router {
 
   async handleRoute() {
     const gen = ++this.navId;
-    const path = this.getCurrentPath();
+    let path = this.getCurrentPath();
+    const redirect = this.redirects?.get(path);
+    if (redirect) {
+      if (this.useHash) {
+        const rest = window.location.hash.substring(1).slice(this.stripFragment(window.location.hash.substring(1)).length);
+        window.history.replaceState({ path: redirect }, '', `#${redirect}${rest}`);
+      } else {
+        const { search, hash } = window.location;
+        window.history.replaceState({ path: redirect }, '', `${this.basePath}${redirect}${search}${hash}`);
+      }
+      path = redirect;
+    }
     const from = this.currentRoute ?? null;
     const type = this._navType || 'push';
     this._navType = 'push';

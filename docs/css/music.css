@@ -532,13 +532,49 @@ a.artist-album-cover:hover { transform: translateY(-2px); }
   gap: var(--space-xl);
   margin-bottom: var(--space-xl);
 }
+/* The cover (utils/likes.js likedCover): a dark sleeve lit by the theme's
+   accent, a record with fine grooves and a sheen, and an accent label with
+   the heart. All sizes scale from the cover's width. */
 .liked-cover,
 .liked-songs-card .liked-cover {
   display: grid;
   place-items: center;
-  color: #fff;
-  background: linear-gradient(135deg, #4b2bd6 0%, #8a6cf0 55%, #c7d7f2 100%);
+  overflow: hidden;
+  container-type: inline-size;
+  background:
+    radial-gradient(120% 95% at 0% 100%, color-mix(in srgb, var(--accent-solid) 58%, transparent) 0%, transparent 62%),
+    radial-gradient(85% 75% at 105% -5%, color-mix(in srgb, var(--accent-solid) 26%, transparent) 0%, transparent 60%),
+    #111318;
 }
+.liked-disc {
+  width: 74%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    conic-gradient(from 20deg, transparent 0 9%, rgb(255 255 255 / 0.10) 13%, transparent 19% 59%, rgb(255 255 255 / 0.07) 63%, transparent 69%),
+    repeating-radial-gradient(circle, #15171c 0 1.5px, #1c1f26 1.5px 3px);
+  box-shadow:
+    0 0.6em 1.6em -0.5em rgb(0 0 0 / 0.65),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  font-size: clamp(8px, 6cqi, 18px);
+}
+.liked-label {
+  width: 40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #111318;
+  background: color-mix(in srgb, var(--accent-solid) 72%, #fff);
+  box-shadow: 0 0 0 0.35em rgb(0 0 0 / 0.25);
+}
+.liked-label svg { width: 56%; height: 56%; }
+/* One-shot turn of the record on hover (Motion "full" only). */
+html[data-motion="full"] .liked-disc { transition: transform var(--dur-3, 420ms) var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)); }
+html[data-motion="full"] .liked-songs-card:hover .liked-disc,
+html[data-motion="full"] .liked-hero .liked-cover:hover .liked-disc { transform: rotate(40deg); }
 .liked-hero .liked-cover {
   width: 176px;
   aspect-ratio: 1;
@@ -562,6 +598,10 @@ a.artist-album-cover:hover { transform: translateY(-2px); }
   vertical-align: middle;
 }
 .liked-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-xs); }
+/* "Also liked": films, shows, audiobooks… (what the Favourites page used to list). */
+.liked-others { margin-top: var(--space-2xl, 48px); }
+.liked-section-title { margin: 0; font-size: var(--text-lg); }
+.liked-section-sub { margin: 4px 0 var(--space-md); color: var(--text-secondary); font-size: var(--text-sm); }
 @media (max-width: 640px) {
   .liked-hero { grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-md); }
   .liked-hero .liked-cover { width: 120px; }

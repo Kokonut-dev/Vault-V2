@@ -30,6 +30,15 @@ export function isLiked(id) {
   return (store.get('favourites') || []).includes(String(id)) || (store.get('favourites') || []).includes(id);
 }
 
+/**
+ * The Liked Songs cover (Liked page hero, Playlists card): a record with a
+ * heart on its label, in the theme's accent — Vault's own, not the purple
+ * gradient + white heart everyone knows from Spotify. Styles: css/music.css.
+ */
+export function likedCover(heartSize = 30) {
+  return `<span class="liked-disc"><span class="liked-label">${icon('heart-filled', { size: heartSize })}</span></span>`;
+}
+
 /** Liked songs from the library, most recently liked first. */
 export function likedSongs(library = store.get('library') || []) {
   const byId = new Map(library.filter(isSong).map((item) => [String(item.id), item]));

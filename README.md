@@ -309,10 +309,11 @@ For private files, add an API key or OAuth client ID in **Settings → Links & i
 
 ## Daily use
 
-- **Home** — pick up where you left off, next episodes, a tile per library, what's new per type, favourites and your week; a new library gets a step-by-step welcome
+- **Home** — pick up where you left off, next episodes, a tile per library, what's new per type, what you liked and your week; a new library gets a step-by-step welcome
 - **Movies & Series, TV Shows, Music, Artists, Audiobooks, Videos, Podcasts, Comics** — grid or list, sort and filter
 - **Live TV & DVR** — M3U/IPTV channels, played through the server. Add as many channel lists as you like (**Settings → Live TV → More channel lists**), each with its own guide and a streams-at-once limit so you never go over a provider's connection limit. Channels are grouped by list, and you can filter and search them.
-- **My List, Playlists, Favourites, History** — your collections and where you left off
+- **My List, Playlists, Liked Songs, History** — your collections and where you left off. Liked Songs holds every song you hearted, plus (under *Also liked*) the films, shows and audiobooks you hearted
+- **Queue** — the queue button in the player bar (or `Q`) shows what's playing, what's next and what already played. Drag to reorder, remove songs, or save the queue as a playlist. Right-click a song (press and hold on touch) for **Play next** / **Add to queue**
 - **SyncPlay** — watch together in sync
 - **Your Stats** — what you've watched and listened to
 - **Server** (admins) — health, background jobs, logs, disk usage, backups, library index
@@ -328,6 +329,7 @@ For private files, add an API key or OAuth client ID in **Settings → Links & i
 | `←` / `→` | Seek −10 s / +10 s |
 | `↑` / `↓` | Volume |
 | `0`–`9` | Jump to 0 %–90 % |
+| `Q` | Show / hide the queue |
 
 ---
 

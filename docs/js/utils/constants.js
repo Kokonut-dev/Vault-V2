@@ -37,6 +37,7 @@ export const KEYBOARD_SHORTCUTS = {
     { key: 'Shift+N', desc: 'Previous track' },
     { key: 'S', desc: 'Shuffle' },
     { key: 'R', desc: 'Repeat' },
+    { key: 'Q', desc: 'Show / hide the queue' },
   ],
   navigation: [
     { key: 'G then H', desc: 'Go to Home' },
@@ -44,7 +45,6 @@ export const KEYBOARD_SHORTCUTS = {
     { key: 'G then U', desc: 'Go to Music' },
     { key: 'G then V', desc: 'Go to Videos' },
     { key: 'G then P', desc: 'Go to Playlists' },
-    { key: 'G then F', desc: 'Go to Favourites' },
     { key: 'G then L', desc: 'Go to Liked Songs' },
     { key: 'G then S', desc: 'Go to Settings' },
   ],

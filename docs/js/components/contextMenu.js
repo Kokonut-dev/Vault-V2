@@ -24,14 +24,14 @@ function close() {
   openFor = null;
 }
 
+// The queue panel (components/queuePanel.js) adds it and shows the toast,
+// with a "Show queue" button.
 function playNext(item) {
   window.dispatchEvent(new CustomEvent('vault:queue', { detail: { item, next: true } }));
-  toast.success(`"${item.title}" plays next`);
 }
 
 function addToQueue(item) {
   window.dispatchEvent(new CustomEvent('vault:queue', { detail: { item, next: false } }));
-  toast.success(`Added "${item.title}" to queue`);
 }
 
 async function toggleWatchlist(item) {
@@ -99,11 +99,11 @@ function buildItems(item, extra = []) {
   const base = [];
 
   if (isMusic) {
-    base.push({ label: 'Play next', icon: 'list', action: () => playNext(item) });
+    base.push({ label: 'Play next', icon: 'queue', action: () => playNext(item) });
     base.push({ label: 'Add to queue', icon: 'plus', action: () => addToQueue(item) });
   } else {
+    // Films and videos open in the video player; the queue is for audio.
     base.push({ label: 'Play', icon: 'play', action: () => window.dispatchEvent(new CustomEvent('vault:open-video', { detail: { item } })) });
-    base.push({ label: 'Play next', icon: 'list', action: () => playNext(item) });
   }
 
   base.push({ label: 'Open details', icon: 'info', action: () => window.dispatchEvent(new CustomEvent('vault:open-detail', { detail: { item } })) });

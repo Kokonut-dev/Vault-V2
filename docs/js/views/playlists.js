@@ -11,7 +11,7 @@ import { makeReorderable } from '../components/reorderableList.js';
 import { confirmDialog } from '../components/confirmDialog.js';
 import { escapeHtml, formatTime } from '../utils/format.js';
 import { icon } from '../utils/icons.js';
-import { likedSongs } from '../utils/likes.js';
+import { likedSongs, likedCover } from '../utils/likes.js';
 import { npIds } from '../utils/nowPlaying.js';
 
 // Keep playlist pages usable for the one load where a newly deployed view may
@@ -68,7 +68,7 @@ function likedSongsCard() {
   card.dataset.npIds = npIds(songs);
   card.setAttribute('aria-label', `Liked Songs, ${songs.length} ${songs.length === 1 ? 'song' : 'songs'}`);
   card.innerHTML = `
-    <div class="media-card-cover liked-cover">${icon('heart-filled', { size: 40 })}</div>
+    <div class="media-card-cover liked-cover" aria-hidden="true">${likedCover(24)}</div>
     <div class="media-card-info">
       <div class="media-card-title" data-np-slot="start">Liked Songs</div>
       <div class="media-card-meta">${songs.length} ${songs.length === 1 ? 'song' : 'songs'} • playlist</div>
