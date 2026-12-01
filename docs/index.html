@@ -197,26 +197,33 @@
     <div class="mini-player-progress">
       <div class="mini-player-progress-bar" id="mini-progress-bar" style="width:0%"></div>
     </div>
-    <div class="mini-player-cover" id="mini-cover">
-      <img id="mini-cover-img" src="" alt="" style="display:none;">
+    <!-- Three zones: the track (tap to open Now Playing) · transport · tools.
+         Download lives in Now Playing's header (one tap away). -->
+    <div class="mini-player-track">
+      <button type="button" class="mini-player-open" id="mini-open" aria-label="Open Now Playing" title="Open Now Playing">
+        <span class="mini-player-cover" id="mini-cover">
+          <img id="mini-cover-img" src="" alt="" style="display:none;">
+        </span>
+        <span class="mini-player-info">
+          <span class="mini-player-title" id="mini-title">Not playing</span>
+          <span class="mini-player-artist" id="mini-artist"></span>
+        </span>
+      </button>
+      <button type="button" class="btn btn-icon like-btn mini-player-like" id="mini-like" aria-label="Save to Liked Songs" aria-pressed="false" data-icon="heart" data-icon-size="16" hidden></button>
     </div>
-    <div class="mini-player-info">
-      <div class="mini-player-title" id="mini-title">Not playing</div>
-      <div class="mini-player-artist" id="mini-artist"></div>
-    </div>
-    <button type="button" class="btn btn-icon like-btn mini-player-like" id="mini-like" aria-label="Save to Liked Songs" aria-pressed="false" data-icon="heart" data-icon-size="16" hidden></button>
     <div class="mini-player-controls">
-      <button class="btn btn-icon" id="mini-prev" aria-label="Previous track" data-icon="skip-back" data-icon-size="16"></button>
-      <button class="btn btn-icon" id="mini-play" aria-label="Play/Pause" data-icon="play" data-icon-size="16"></button>
-      <button class="btn btn-icon" id="mini-next" aria-label="Next track" data-icon="skip-forward" data-icon-size="16"></button>
-      <button class="btn btn-icon eq-toggle-btn" id="mini-eq" aria-label="Equaliser" title="Equaliser" data-icon="sliders" data-icon-size="16"></button>
-      <button class="btn btn-icon" id="mini-download" aria-label="Download current track" title="Download current track (works over remote access)" data-icon="download" data-icon-size="16"></button>
-      <button class="btn btn-icon" id="mini-queue" aria-label="Queue" title="Queue (Q)" aria-expanded="false" data-queue-toggle data-icon="queue" data-icon-size="16"></button>
-      <button class="btn btn-icon" id="mini-expand" aria-label="Expand player" data-icon="maximize" data-icon-size="16"></button>
+      <button class="btn btn-icon" id="mini-prev" aria-label="Previous track" data-icon="skip-back" data-icon-size="18"></button>
+      <button class="btn btn-icon" id="mini-play" aria-label="Play/Pause" data-icon="play" data-icon-size="18"></button>
+      <button class="btn btn-icon" id="mini-next" aria-label="Next track" data-icon="skip-forward" data-icon-size="18"></button>
     </div>
-    <div class="mini-player-volume">
-      <button class="btn btn-icon" id="mini-mute" aria-label="Mute" data-icon="volume-2" data-icon-size="16"></button>
-      <input type="range" class="slider" id="mini-volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
+    <div class="mini-player-tools">
+      <button class="btn btn-icon" id="mini-queue" aria-label="Queue" title="Queue (Q)" aria-expanded="false" data-queue-toggle data-icon="queue" data-icon-size="17"></button>
+      <button class="btn btn-icon eq-toggle-btn" id="mini-eq" aria-label="Equaliser" title="Equaliser" data-icon="sliders" data-icon-size="17"></button>
+      <div class="mini-player-volume">
+        <button class="btn btn-icon" id="mini-mute" aria-label="Mute" title="Mute (M)" data-icon="volume-2" data-icon-size="17"></button>
+        <input type="range" class="slider" id="mini-volume" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
+      </div>
+      <button class="btn btn-icon" id="mini-expand" aria-label="Expand player" title="Open Now Playing" data-icon="maximize" data-icon-size="17"></button>
     </div>
   </div>
   

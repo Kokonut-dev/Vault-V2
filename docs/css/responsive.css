@@ -120,11 +120,19 @@
   .back-to-top { bottom: calc(var(--bottom-nav-space) + var(--dock-height) + 24px); right: var(--shell-gap); }
 }
 
-/* The dock keeps play/next/expand on small phones; prev and download live
-   in Now Playing (one tap away) — five 44px touch targets + art don't fit. */
+/* Phones: tapping the track opens Now Playing, so the expand button goes;
+   the EQ (and on the smallest phones Previous) live in Now Playing, one tap
+   away — more 44px touch targets plus the art don't fit. */
+@media (max-width: 760px) {
+  /* No room to centre the transport: the title takes what's left. */
+  .mini-player { display: flex; gap: var(--space-xs); padding-right: var(--space-xs); }
+  .mini-player-track { flex: 1; }
+  #mini-expand { display: none; }
+  .mini-player-open { gap: 10px; padding-right: 4px; }
+}
 @media (max-width: 480px) {
-  #mini-download, #mini-eq { display: none; }
-  .mini-player-controls { gap: 2px; }
+  #mini-eq { display: none; }
+  .mini-player-controls { gap: 0; }
 }
 @media (max-width: 380px) {
   #mini-prev { display: none; }

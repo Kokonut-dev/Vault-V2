@@ -34,7 +34,6 @@ export function initMiniPlayer() {
   const npPrevBtn = document.getElementById('np-prev');
   const npNextBtn = document.getElementById('np-next');
   const npShuffleBtn = document.getElementById('np-shuffle');
-  const miniDownloadBtn = document.getElementById('mini-download');
   const npDownloadBtn = document.getElementById('now-playing-download');
   const nowPlayingBgImg = document.getElementById('now-playing-bg-img');
 
@@ -64,7 +63,7 @@ export function initMiniPlayer() {
       return;
     }
     
-    miniPlayer.style.display = 'flex';
+    miniPlayer.style.display = ''; // the stylesheet's grid (inline style="display:none" until a track loads)
     requestAnimationFrame(() => miniPlayer.classList.add('active'));
     document.body.classList.add('has-mini-player');
     
@@ -97,7 +96,7 @@ export function initMiniPlayer() {
       };
       nowPlayingBgImg.onload = () => nowPlaying.classList.add('has-cover-art');
     }
-    [miniDownloadBtn, npDownloadBtn].forEach(btn => { if (btn) btn.disabled = false; });
+    if (npDownloadBtn) npDownloadBtn.disabled = false;
 
     // Heart: save the playing song to Liked Songs (utils/likes.js handles clicks).
     [['mini-like', 16], ['now-playing-like', 22]].forEach(([id, size]) => {
@@ -121,7 +120,7 @@ export function initMiniPlayer() {
   
   function updatePlayState(isPlaying) {
     // Icons are inline SVGs (utils/icons.js) — swap the glyph, keep the label.
-    setIcon(miniPlayBtn, isPlaying ? 'pause' : 'play', { size: 16 });
+    setIcon(miniPlayBtn, isPlaying ? 'pause' : 'play', { size: 18 });
     setIcon(npPlayBtn, isPlaying ? 'pause' : 'play', { size: 22 });
     if (miniPlayBtn) miniPlayBtn.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
     if (npPlayBtn) npPlayBtn.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
@@ -129,7 +128,7 @@ export function initMiniPlayer() {
 
   function syncMuteIcon() {
     const muted = store.get('isMuted') || store.get('volume') === 0;
-    setIcon(miniMuteBtn, muted ? 'volume-x' : 'volume-2', { size: 16 });
+    setIcon(miniMuteBtn, muted ? 'volume-x' : 'volume-2', { size: 17 });
   }
   
   // Seek preview on both timelines: hover/drag shows the time you'd jump to.
@@ -188,7 +187,11 @@ export function initMiniPlayer() {
     window.dispatchEvent(new CustomEvent('vault:player-action', { detail: { action: 'next' } }));
   });
   
+  // The expand button, or the track itself (cover + title), opens Now Playing.
   miniExpandBtn.addEventListener('click', () => {
+    nowPlaying.classList.add('active');
+  });
+  document.getElementById('mini-open')?.addEventListener('click', () => {
     nowPlaying.classList.add('active');
   });
 
@@ -197,7 +200,6 @@ export function initMiniPlayer() {
     if (!item) { toast.info('Nothing is playing yet'); return; }
     if (api.downloadItemFile(item)) toast.success(`Downloading "${item.title}"`);
   };
-  miniDownloadBtn?.addEventListener('click', downloadCurrent);
   npDownloadBtn?.addEventListener('click', downloadCurrent);
 
   if (miniVolume) {
