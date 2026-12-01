@@ -71,7 +71,7 @@ Open a terminal — Linux: `Ctrl + Alt + T` · macOS: `Cmd + Space` → *Termina
 
 ```bash
 git clone https://github.com/Kokonut-dev/Vault-V2.git
-cd Vault-V2
+cd ~/Vault-V2
 npm install
 npm start
 ```
@@ -89,7 +89,7 @@ After `npm start` you should see:
 [launcher] server is up on port 4000
 ```
 
-Both commands work in either the `Vault-V2` folder or `Vault-V2/server`. If you run `npm start` without `npm install`, Vault installs its packages itself the first time.
+Both commands work in either the `~/Vault-V2` folder or `~/Vault-V2/server`. If you run `npm start` without `npm install`, Vault installs its packages itself the first time.
 
 **Leave this window open** while you use Vault, or see [Keep it running](#keep-it-running) to never need the terminal again.
 
@@ -97,7 +97,7 @@ Both commands work in either the `Vault-V2` folder or `Vault-V2/server`. If you 
 
 Go to **http://localhost:4000** in Chrome, Firefox, Edge or Safari on the same computer. The [GitHub Pages app](https://kokonut-dev.github.io/Vault-V2/) works too and connects to `http://localhost:4000`.
 
-> **Prefer Docker?** `docker compose up -d --build` in the `Vault-V2` folder runs Vault on Node 22 with ffmpeg and ffprobe included. Edit the media volumes in `docker-compose.yml` first. See [deploy/README.md](deploy/README.md).
+> **Prefer Docker?** `docker compose up -d --build` in the `~/Vault-V2` folder runs Vault on Node 22 with ffmpeg and ffprobe included. Edit the media volumes in `docker-compose.yml` first. See [deploy/README.md](deploy/README.md).
 
 ---
 
@@ -132,7 +132,7 @@ Vault looks for each program in this order and uses the first one that exists:
 **Check what Vault will use:**
 
 ```bash
-cd Vault-V2/server
+cd ~/Vault-V2/server
 node -e "const b=require('./utils/ffmpegBinaries'); console.log(b.ffmpegBinary(), b.ffprobeBinary())"
 ```
 
@@ -275,7 +275,7 @@ An import that was interrupted can simply be run again; files already copied are
 ## Updating
 
 ```bash
-cd Vault-V2
+cd ~/Vault-V2
 git pull
 npm install
 ```
@@ -294,7 +294,7 @@ If the update brings new or changed [Terms of Use](https://kokonut-dev.github.io
 
 **Download torrents** (off by default, admin only) — sidebar → **Torrents**. Read the notice and turn it on, then paste a magnet link or drop a `.torrent` file. Pick the files you want and where they go; Vault downloads them into a hidden folder and moves them into your library when they're done. You can limit speeds, set how many run at once, and keep sharing to a ratio after a download finishes. **VPN guard:** pick your VPN's network interface (e.g. `wg0`, `tun0`), and torrents only run while it's connected; they pause the moment it drops. Vault can't route torrents through a VPN by itself. For full protection, run the whole server behind the VPN (e.g. Docker with gluetun). Only download what you have the right to.
 
-**Copy files** (fastest for lots of files) — put them in `Vault-V2/server/media/` (`movies`, `music`, `videos`, `audiobooks`, `podcasts`, `comics`) or in the folders you chose in the wizard. Vault notices new files automatically. To force a rescan, go to **Settings → Connection → Scan library now**.
+**Copy files** (fastest for lots of files) — put them in `~/Vault-V2/server/media/` (`movies`, `music`, `videos`, `audiobooks`, `podcasts`, `comics`) or in the folders you chose in the wizard. Vault notices new files automatically. To force a rescan, go to **Settings → Connection → Scan library now**.
 
 **Import from Google Drive**
 1. In Drive: right-click a file or folder → **Share** → *General access* → **Anyone with the link** → **Copy link**.
