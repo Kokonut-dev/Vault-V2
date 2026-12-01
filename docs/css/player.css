@@ -439,10 +439,13 @@
     0 2px 8px rgba(0, 0, 0, 0.24),
     var(--glass-ring),
     inset 0 1px 0 var(--glass-highlight);
-  display: flex;
+  /* Three zones: track · transport (truly centred) · tools. */
+  display: grid;
+  /* The tools never squeeze; the title gives way (ellipsis) first. */
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  padding: 0 var(--space-md);
-  gap: var(--space-md);
+  padding: 0 var(--space-md) 0 10px;
+  gap: var(--space-lg);
   z-index: var(--z-mini-player);
   overflow: hidden;
   transition:
@@ -463,6 +466,30 @@
   background: rgba(var(--glass-tint), calc(var(--glass-fill-strong) + 0.05));
 }
 
+/* Track: cover + title/artist is one button that opens Now Playing. */
+.mini-player-track {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.mini-player-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: calc(var(--radius-xl) - 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.mini-player-open:hover { background: rgba(var(--glass-tint), 0.06); }
+
 .mini-player-cover {
   width: 44px;
   height: 44px;
@@ -475,13 +502,13 @@
 }
 
 .mini-player-cover img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
 .mini-player-info {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -505,58 +532,68 @@
   text-overflow: ellipsis;
 }
 
+/* Every icon button in the bar is quiet: no ring, no fill, until hovered.
+   Only Play is a solid accent circle. */
+.mini-player .btn-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.mini-player .btn-icon:hover {
+  background: rgba(var(--glass-tint), 0.1);
+  color: var(--text-primary);
+}
+.mini-player .btn-icon:disabled { opacity: 0.4; }
+
+/* Transport */
 .mini-player-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  flex-shrink: 0;
+  gap: 6px;
 }
-
-.mini-player-controls .btn-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-full);
-  background: rgba(var(--glass-tint), 0.06);
-  border: 1px solid rgba(var(--glass-tint), 0.07);
-  font-size: 13px;
-  transition: all var(--duration-fast) var(--ease-out);
-}
-
-.mini-player-controls .btn-icon:hover {
-  background: rgba(var(--glass-tint), 0.16);
-  transform: scale(1.05);
-}
-
+.mini-player-controls #mini-prev,
+.mini-player-controls #mini-next { color: var(--text-primary); }
 .mini-player-controls #mini-play {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   background: var(--accent-solid);
-  border-color: transparent;
   color: var(--on-accent);
-  font-size: 14px;
   box-shadow: var(--shadow-lift);
 }
+.mini-player-controls #mini-play:hover { background: var(--accent-hover); }
 
-.mini-player-controls #mini-play:hover {
-  background: var(--accent-hover);
+/* Tools */
+.mini-player-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
 }
+.mini-player .like-btn.is-liked { color: var(--accent-text); }
+.mini-player [data-queue-toggle].is-active { color: var(--accent-text); background: var(--accent-muted); }
 
 .mini-player-volume {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 120px;
-  flex-shrink: 0;
+  gap: 2px;
+  margin: 0 4px;
 }
 
 .mini-player-volume .slider {
-  width: 84px;
+  width: clamp(64px, 6vw, 80px);
 }
 
+/* Small screens use the device's volume (M still mutes). */
 @media (max-width: 860px) {
-  .mini-player-volume {
-    display: none;
-  }
+  .mini-player-volume { display: none; }
 }
 
 /* Off-canvas sidebar → the island owns the full width */

@@ -519,7 +519,7 @@ a.artist-album-cover:hover { transform: translateY(-2px); }
 }
 
 /* Player bar + Now Playing. */
-.mini-player-like { margin-left: 4px; }
+.mini-player-like { margin-left: 0; }
 .now-playing-titlebar { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
 .now-playing-titles { flex: 1; min-width: 0; }
 .now-playing-like { width: 44px; height: 44px; }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — A calmer player bar (branch `arena/8a56ff83-vault-v2`)
+
+### Changed
+- **The player bar is tidier.** Ten ringed circles in a row were too many. The bar now has three groups:
+  - **Left:** the cover and title, then the heart. **Click or tap the cover or title to open Now Playing.**
+  - **Centre:** Previous / Play / Next. They are now centred in the bar (Play used to sit off to one side).
+  - **Right:** queue, EQ, volume and expand.
+- **Quieter buttons.** Icons sit on the bar with no ring and get a soft background on hover. Only Play is a filled circle in your accent colour.
+- **Download moved to Now Playing.** It's still there in the Now Playing header, one tap away.
+- **Smaller screens hide the extras in order:** volume below 860 px (as before), the expand button below 760 px (tap the track instead), EQ below 480 px, and Previous below 380 px (as before). EQ and Previous are still in Now Playing. On phones the song title takes whatever space is left.
+
 ## [Unreleased] — Liked Songs replaces Favourites, a new Liked cover, a queue you can find (branch `arena/ab4b3c07-vault-v2`)
 
 ### Changed
