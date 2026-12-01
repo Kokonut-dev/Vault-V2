@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased] — Liked Songs replaces Favourites, a new Liked cover, a queue you can find (branch `arena/ab4b3c07-vault-v2`)
+
+### Changed
+- **Favourites is gone. Liked Songs is the one place for everything you hearted.** The two pages listed the same hearts.
+  - Liked Songs shows your songs as before. Below them, **Also liked** lists the films, shows, audiobooks and anything else you hearted, so nothing that was on Favourites is lost.
+  - Old links and bookmarks to `/favourites` open Liked Songs, and `G` then `F` still works.
+  - The Home row is now called "Liked" and its "See all" opens Liked Songs. Detail pages say "Like" / "Remove from Liked".
+- **New Liked Songs cover.** It was a near copy of Spotify's purple gradient with a white heart. Now it's Vault's own: a record with a heart on its label, lit by your theme's accent. It's used on the Liked page and the Playlists card, and the record turns a little on hover (Motion "full" only).
+
+### Fixed (queue)
+- **You can now open the queue.** Its Now Playing button wasn't wired up, its Shift+S shortcut never fired, and the panel only appeared by popping open on "Add to queue".
+  - A **queue button in the player bar** (also on phones) and in Now Playing. Press **`Q`** anywhere to open or close it, or click **Show queue** on the toast after Play next / Add to queue. Queueing no longer pops the panel open by itself.
+  - **Clear layout:** *Now playing* (with the now-playing bars), *Next up* (count and total time), and *Played* (folded away). Notes appear when shuffle or repeat changes the order.
+  - **Editing:** drag the grip to reorder (now works with touch too) or use Alt+↑/↓. Remove a song with ×. *Clear* empties Next up and can be undone. Click any song to play from there. *Save as playlist* keeps the whole queue.
+  - The close and remove buttons drew as empty circles (the icon name didn't exist); they're fixed. The panel now sits below dialogs, so "Save as playlist" no longer opens behind it. Escape closes it, and ↑/↓ moves between songs.
+  - **Films are no longer offered "Play next"** (the music player can't play them). Selecting a mix and choosing Queue skips the videos and says so.
+- **Arrow keys:** grid arrow-key navigation no longer grabs ↑/↓/←/→ while focus is in the sidebar, a panel or Now Playing.
+
 ## [Unreleased] — Faster start and playful touches (branch `arena/a11c77fa-vault-v2`)
 
 ### Changed (performance)

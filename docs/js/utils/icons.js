@@ -42,6 +42,8 @@ export const ICONS = Object.freeze({
   music: '<circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/>',
   video:
     '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  // Play queue: lines with a note (list-music).
+  queue: '<path d="M16 6H3"/><path d="M12 12H3"/><path d="M12 18H3"/><path d="M21 15V6"/><circle cx="18.5" cy="15.5" r="2.5"/>',
   list: '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
   'layout-grid':
     '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',

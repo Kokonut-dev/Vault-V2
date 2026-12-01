@@ -305,7 +305,7 @@ function renderContent(page, content) {
   const favItems = favourites.map(id => library.find(i => i.id === id)).filter(Boolean);
   if (favItems.length) {
     rows.appendChild(createRow({
-      id: 'favourites', title: 'Your favourites', items: favItems.slice(0, ROW_LIMIT), seeAll: '/favourites',
+      id: 'favourites', title: 'Liked', items: favItems.slice(0, ROW_LIMIT), seeAll: '/liked',
       onPlay: item => playItem(item, favItems),
     }));
   }

@@ -1,16 +1,21 @@
 /**
- * Liked Songs — the playlist of every song you hearted (Spotify-style).
+ * Liked Songs — the playlist of every song you hearted, and the one home for
+ * everything else you hearted too (it replaced the separate Favourites page,
+ * which listed the same hearts).
  *
  * The hearts live on every song (utils/likes.js); this page lists the music
  * among your favourites, most recently liked first. Unliking a song here
- * removes it straight away. Play / Shuffle queue the whole list.
+ * removes it straight away. Play / Shuffle queue the whole list. Films,
+ * shows, audiobooks and the rest you hearted (detail page heart) follow
+ * under "Also liked", so nothing that used to be on Favourites is lost.
  */
 import { store } from '../store.js';
 import { renderMediaList } from '../components/mediaList.js';
+import { renderMediaGrid } from '../components/mediaGrid.js';
 import { subscribeView } from '../utils/lifecycle.js';
 import { icon } from '../utils/icons.js';
 import { escapeHtml, durationSeconds, formatTotalDuration } from '../utils/format.js';
-import { likedSongs } from '../utils/likes.js';
+import { likedSongs, isSong, likedCover } from '../utils/likes.js';
 import { npIds } from '../utils/nowPlaying.js';
 
 const SORTS = {
@@ -25,6 +30,19 @@ function play(queue, item) {
   if (!queue.length) return;
   const index = Math.max(0, queue.findIndex((i) => i.id === item?.id));
   window.dispatchEvent(new CustomEvent('vault:play', { detail: { item: queue[index], queue, index } }));
+}
+
+/** Everything else you hearted (not songs), most recently liked first. */
+function otherLikes() {
+  const library = store.get('library') || [];
+  const byId = new Map(library.filter((item) => !isSong(item)).map((item) => [String(item.id), item]));
+  const favs = store.get('favourites') || [];
+  const out = [];
+  for (let i = favs.length - 1; i >= 0; i -= 1) {
+    const item = byId.get(String(favs[i]));
+    if (item) out.push(item);
+  }
+  return out;
 }
 
 function shuffled(list) {
@@ -51,6 +69,7 @@ export function renderLiked(container) {
 
   function render() {
     const songs = ordered();
+    const others = otherLikes();
     const seconds = songs.reduce((sum, s) => sum + durationSeconds(s.duration), 0);
     const meta = [
       `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}`,
@@ -59,7 +78,7 @@ export function renderLiked(container) {
 
     container.innerHTML = `
       <header class="liked-hero">
-        <div class="liked-cover" aria-hidden="true">${icon('heart-filled', { size: 56 })}</div>
+        <div class="liked-cover" aria-hidden="true">${likedCover(30)}</div>
         <div class="liked-hero-body">
           <p class="hero-overline">Playlist</p>
           <h1 class="page-title liked-title" data-np-ids="${escapeHtml(npIds(songs))}"><span class="np-slot" data-np-slot="start"></span>Liked Songs</h1>
@@ -72,6 +91,12 @@ export function renderLiked(container) {
         </div>
       </header>
       <div id="liked-list"></div>
+      ${others.length ? `
+        <section class="liked-others" aria-labelledby="liked-others-title">
+          <h2 class="liked-section-title" id="liked-others-title">Also liked</h2>
+          <p class="liked-section-sub">Films, shows, audiobooks and everything else you hearted</p>
+          <div id="liked-others-grid"></div>
+        </section>` : ''}
     `;
 
     const list = container.querySelector('#liked-list');
@@ -90,6 +115,21 @@ export function renderLiked(container) {
         sortField: sortField || '',
         sortOrder,
         onSort: (field, order) => { sortField = field; sortOrder = order; render(); },
+      });
+    }
+
+    const othersGrid = container.querySelector('#liked-others-grid');
+    if (othersGrid) {
+      renderMediaGrid(othersGrid, others, {
+        virtual: false,
+        onClick: (item) => window.dispatchEvent(new CustomEvent('vault:open-detail', { detail: { item } })),
+        onPlay: (item) => {
+          if (item.type === 'audiobook' || item.type === 'podcast') {
+            window.dispatchEvent(new CustomEvent('vault:play', { detail: { item, queue: [item], index: 0 } }));
+          } else {
+            window.dispatchEvent(new CustomEvent('vault:open-video', { detail: { item } }));
+          }
+        },
       });
     }
 

@@ -211,6 +211,7 @@
       <button class="btn btn-icon" id="mini-next" aria-label="Next track" data-icon="skip-forward" data-icon-size="16"></button>
       <button class="btn btn-icon eq-toggle-btn" id="mini-eq" aria-label="Equaliser" title="Equaliser" data-icon="sliders" data-icon-size="16"></button>
       <button class="btn btn-icon" id="mini-download" aria-label="Download current track" title="Download current track (works over remote access)" data-icon="download" data-icon-size="16"></button>
+      <button class="btn btn-icon" id="mini-queue" aria-label="Queue" title="Queue (Q)" aria-expanded="false" data-queue-toggle data-icon="queue" data-icon-size="16"></button>
       <button class="btn btn-icon" id="mini-expand" aria-label="Expand player" data-icon="maximize" data-icon-size="16"></button>
     </div>
     <div class="mini-player-volume">
@@ -228,7 +229,7 @@
       <span style="display:inline-flex; gap:8px;">
       <button class="btn btn-icon" id="now-playing-download" aria-label="Download current track" title="Download current track (works over remote access)" data-icon="download" data-icon-size="18"></button>
       <button class="btn btn-icon eq-toggle-btn" id="now-playing-eq" aria-label="Equaliser" title="Equaliser" data-icon="sliders" data-icon-size="18"></button>
-      <button class="btn btn-icon" id="now-playing-queue" aria-label="Queue" title="Queue" data-icon="list" data-icon-size="18"></button>
+      <button class="btn btn-icon" id="now-playing-queue" aria-label="Queue" title="Queue (Q)" aria-expanded="false" data-queue-toggle data-icon="queue" data-icon-size="18"></button>
       </span>
     </div>
     <div class="now-playing-content">
@@ -259,7 +260,6 @@
           <button class="btn btn-icon" id="np-repeat" aria-label="Repeat" title="Repeat" data-icon="repeat" data-icon-size="18"></button>
         </div>
         <div id="lyrics-container" class="lyrics" style="display:none;"></div>
-        <div id="queue-container" class="queue" style="display:none;"></div>
       </div>
     </div>
   </div>

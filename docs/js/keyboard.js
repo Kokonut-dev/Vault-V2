@@ -158,7 +158,7 @@ export class KeyboardManager {
       return;
     }
 
-    // 7. "G then H/M/U/V/P/F/S" navigation
+    // 7. "G then H/M/U/V/P/L/S" navigation
     if (e.key.toLowerCase() === 'g') {
       this.sequence = ['g'];
       clearTimeout(this.sequenceTimer);
@@ -174,7 +174,7 @@ export class KeyboardManager {
         u: 'music',
         v: 'videos',
         p: 'playlists',
-        f: 'favourites',
+        f: 'liked', // Favourites moved into Liked Songs; keep the old chord working
         l: 'liked',
         s: 'settings',
       };
@@ -188,7 +188,15 @@ export class KeyboardManager {
       this.sequence = [];
     }
 
-    // 8. Player shortcuts — only when a player is open
+    // 8. Q shows / hides the play queue (components/queuePanel.js) — any
+    // time, so it can also explain how to fill an empty queue.
+    if (e.key.toLowerCase() === 'q' && !e.shiftKey) {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent('vault:queue-toggle'));
+      return;
+    }
+
+    // 9. Player shortcuts — only when a player is open
     if (!this.hasActivePlayer()) return;
 
     // 0-9 seek to 0%-90% (this branch used to be unreachable: digits were

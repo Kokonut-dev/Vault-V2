@@ -615,7 +615,6 @@ async function initApp() {
     '/artists': 'Artists',
     '/videos': 'Videos',
     '/playlists': 'Playlists',
-    '/favourites': 'Favourites',
     '/liked': 'Liked Songs',
     '/history': 'History',
     '/upload': 'Upload',
@@ -883,10 +882,9 @@ function setupRoutes() {
     return mount(renderLiked)(params, nav);
   });
 
-  router.addRoute('/favourites', async (params, nav) => {
-    const { renderFavourites } = await import('./views/favourites.js');
-    return mount(renderFavourites)(params, nav);
-  });
+  // Favourites was the same hearts as Liked Songs; it lives there now
+  // (with "Also liked" for films, shows and the rest).
+  router.addRedirect('/favourites', '/liked');
 
   router.addRoute('/history', async (params, nav) => {
     const { renderHistory } = await import('./views/history.js');
