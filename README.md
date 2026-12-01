@@ -450,7 +450,7 @@ Another Vault (or another app) is running on it. Close it, or move Vault to anot
 This usually happens when `npm install` has rewritten `package.json` or `package-lock.json` (often in `server/`). Throw those local changes away, then update:
 
 ```bash
-cd Vault-V2
+cd ~/Vault-V2
 git checkout -- package.json package-lock.json server/package.json server/package-lock.json
 git pull
 npm install
@@ -459,7 +459,7 @@ npm install
 If git names other files, override every local change and match GitHub exactly:
 
 ```bash
-cd Vault-V2
+cd ~/Vault-V2
 git fetch origin
 git reset --hard origin/main
 npm install
@@ -470,7 +470,7 @@ This only discards edits to Vault's own files. Your account, library, settings a
 ### Using Vault
 
 **"Cannot connect to Vault server"**
-- Is it running? Press **Start server** on the sign-in screen if it's shown; otherwise `cd Vault-V2` → `npm start`.
+- Is it running? Press **Start server** on the sign-in screen if it's shown; otherwise `cd ~/Vault-V2` → `npm start`.
 - Is the address right? Sign-in screen → bottom → **Server** → *Change* → `http://localhost:4000`.
 
 **"Invalid credentials"**
