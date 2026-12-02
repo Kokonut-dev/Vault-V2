@@ -273,7 +273,8 @@ function lastProblem() {
   const interesting = tail.filter(l => /error|EADDRINUSE|cannot|failed|not found|denied/i.test(l));
   const line = (interesting.length ? interesting : tail).slice(-1)[0] || '';
   if (/EADDRINUSE/.test(line)) return `Port ${serverPort()} is already in use — another Vault (or another app) is running on it`;
-  return line.replace(/^Error:\s*/, '').replace(/^.*?\]\s*/, '').slice(0, 300);
+  // "[time] [ERROR] Error: …" → "…"
+  return line.replace(/^(\[[^\]]*\]\s*)+/, '').replace(/^Error:\s*/, '').slice(0, 300);
 }
 
 function stopServer() {

@@ -127,7 +127,13 @@ function pending() {
     try {
       isPending = !fs.readJsonSync(CONFIG_PATH)?.auth?.passwordHash;
     } catch {
-      isPending = true;
+      // There *is* a config.json but it can't be read right now (edited by
+      // hand while Vault runs, mid-copy…). If the running server loaded the
+      // owner's settings from it, setup is done: offering setup again would
+      // let someone overwrite the password, grid and every setting. At the
+      // next start config.js restores it from config.json.bak or explains
+      // what's wrong.
+      isPending = !require('../config').loadedFromFile();
     }
     pendingCache = { key, pending: isPending };
   }

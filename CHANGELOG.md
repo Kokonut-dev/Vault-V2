@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — Settings and data survive typos and power cuts (branch `arena/df6405ad-vault-v2`)
+
+### Fixed
+- **One typo in `config.json` no longer locks you out or risks your settings.** Before, a damaged `config.json` (one stray comma after editing it by hand, or an empty file after a power cut) made the server quietly start on factory settings. Your password stopped working and the app offered first-time setup again. Finishing setup then overwrote your password, grid, two-step codes, mail settings and library folders.
+  - Every save now keeps the previous version as `config.json.bak`, and an install gets one the first time it starts. A damaged `config.json` is restored from it automatically, and the damaged file is kept as `config.json.broken-<time>` so hand edits aren't lost.
+  - With no usable backup, Vault stops and says what's wrong, including the line and column ("config.json can't be read (line 4, column 3: …)"). The desktop app shows the message instead of retrying. Nothing is ever saved over the file.
+  - If the file breaks while Vault is running, first-time setup is no longer offered.
+- **Data files are restored too, not emptied.** Playlists, liked songs, history, accounts, profiles, the library and the rest each keep a last good copy (`<name>.json.bak`, refreshed at most once a minute). A damaged file is put back from it at the next start instead of starting from an empty list; the damaged file is still kept aside.
+- **Saves survive a power cut.** Saves were already written to a temp file and renamed into place, but the data wasn't flushed to disk first, so on many drives (USB sticks, exFAT, NTFS, APFS) a power cut could still leave an empty file. Saves are now flushed (`fsync`) before and after the rename. In a test with a 10,000-song library a save took 20 ms instead of 18 ms; slow drives pay more, but saves happen in the background.
+- The list of signed-out sign-ins is saved the same way, and restored if damaged. Losing it would have made signed-out sessions valid again.
+- *Move to another server* skips the `.bak`, `.corrupt-` and temp files.
+- The desktop app's error message no longer starts with "[ERROR] Error:".
+
 ## [Unreleased] — A calmer player bar (branch `arena/8a56ff83-vault-v2`)
 
 ### Changed

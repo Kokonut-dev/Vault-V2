@@ -2,7 +2,7 @@ const fs = require('fs-extra');
 const path = require('path');
 const { getConfig } = require('../config');
 const logger = require('../utils/logger');
-const { writeJsonAtomic, readJsonOrQuarantine } = require('../utils/fileUtils');
+const { writeJsonAtomic, readJsonOrQuarantine, describeCorrupt } = require('../utils/fileUtils');
 const { createJsonStore } = require('../utils/jsonStore');
 
 const { DATA_DIR } = require('../utils/dataDir');
@@ -80,8 +80,9 @@ function rebuildIndexes() {
   }
 }
 
-function logCorrupt({ file, backup, error }) {
-  logger.error(`${path.basename(file)} is unreadable (${error}); ${backup ? `a copy was kept at ${backup}` : 'it could not be moved aside'}. Starting with an empty list.`);
+function logCorrupt(info) {
+  // Restored from <file>.bak → a warning; nothing to restore → an error.
+  logger[info.restored ? 'warn' : 'error'](describeCorrupt(info));
 }
 
 function loadLibrary() {
