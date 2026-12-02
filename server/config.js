@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const paths = require('./utils/paths');
+const { writeFileAtomicSync, BACKUP_SUFFIX } = require('./utils/fileUtils');
 
 // config.json lives in VAULT_HOME (server/ unless the desktop app moved it).
 const CONFIG_PATH = paths.CONFIG_PATH;
@@ -226,14 +227,101 @@ function migrateLegacyRateLimits(fileConfig, mergedConfig) {
   return mergedConfig;
 }
 
+/**
+ * Read a config file. Returns `{ ok: true, value }` or `{ ok: false, error }`
+ * where `error` says where the mistake is (line and column) when JSON knows.
+ */
+function readConfigFile(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  } catch (err) {
+    return { ok: false, error: err.code === 'ENOENT' ? 'the file is missing' : err.message };
+  }
+  if (!text.trim()) return { ok: false, error: 'the file is empty' };
+  try {
+    const value = JSON.parse(text);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, error: 'it does not hold a { … } settings object' };
+    return { ok: true, value };
+  } catch (err) {
+    return { ok: false, error: describeJsonError(err, text) };
+  }
+}
+
+/** "Unexpected token } … at position 33" → "line 3, column 18: Unexpected token }" */
+function describeJsonError(err, text) {
+  const message = String(err.message || err).replace(/\s*in JSON at position \d+.*$/s, '').replace(/\s*\(line \d+ column \d+\)\s*$/, '');
+  const at = /position (\d+)/.exec(err.message || '');
+  if (!at) return message;
+  const before = text.slice(0, Number(at[1]));
+  const line = before.split('\n').length;
+  const column = Number(at[1]) - before.lastIndexOf('\n');
+  return `line ${line}, column ${column}: ${message}`;
+}
+
+/**
+ * config.json exists but can't be read (a typo after editing it by hand, or
+ * an empty file after a power cut). Use the last good copy (config.json.bak,
+ * written by every save) and put it back in place — the broken file is kept
+ * as config.json.broken-<time> so hand edits aren't lost. Returns the parsed
+ * settings, or null when there is no usable backup.
+ */
+function recoverConfig(problem) {
+  const backup = readConfigFile(CONFIG_PATH + BACKUP_SUFFIX);
+  if (!backup.ok) return null;
+  const kept = `${CONFIG_PATH}.broken-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  try {
+    fs.copyFileSync(CONFIG_PATH, kept);
+    // backup: false — the current file is the broken one.
+    writeFileAtomicSync(CONFIG_PATH, `${JSON.stringify(backup.value, null, 2)}\n`, { backup: false });
+  } catch (err) {
+    console.error(`[Config] Error: could not restore config.json from its backup: ${err.message}`);
+    return null;
+  }
+  console.warn(`[Config] config.json could not be read (${problem}). Restored the last good copy from config.json.bak; the broken file was kept as ${path.basename(kept)}.`);
+  return backup.value;
+}
+
+/** Installs from before backups existed get one as soon as they start. */
+function ensureBackup() {
+  const bak = CONFIG_PATH + BACKUP_SUFFIX;
+  if (fs.existsSync(bak)) return;
+  try {
+    fs.copyFileSync(CONFIG_PATH, bak);
+  } catch { /* read-only folder: saving will say so */ }
+}
+
+// Set when config.json exists but neither it nor its backup can be read.
+// The server refuses to start (index.js) and saveConfig refuses to write, so
+// the user's file is never replaced by factory defaults — before, one stray
+// comma meant the owner couldn't sign in, first-time setup was offered again
+// and finishing it overwrote the password, grid, TOTP and every setting.
+let configError = null;
+// True when the settings in memory came from config.json (not the factory
+// defaults used before first-time setup).
+let loadedFromFile = false;
+
 function loadConfig() {
   if (config) return config;
 
+  loadedFromFile = false;
   try {
     if (fs.existsSync(CONFIG_PATH)) {
-      const fileConfig = fs.readJsonSync(CONFIG_PATH);
-      config = migrateLegacyRateLimits(fileConfig, mergeDeep(DEFAULT_CONFIG, fileConfig));
-      console.log('[Config] Loaded from config.json');
+      const read = readConfigFile(CONFIG_PATH);
+      const fileConfig = read.ok ? read.value : recoverConfig(read.error);
+      if (read.ok) ensureBackup();
+      if (fileConfig) {
+        configError = null;
+        config = migrateLegacyRateLimits(fileConfig, mergeDeep(DEFAULT_CONFIG, fileConfig));
+        loadedFromFile = true;
+        console.log(read.ok ? '[Config] Loaded from config.json' : '[Config] Loaded from the restored config.json');
+      } else {
+        configError = { file: CONFIG_PATH, problem: read.error };
+        console.error(`[Config] Error: ${describeConfigError()}`);
+        // Factory values keep the module usable for the error report, but
+        // no password works and nothing is saved over the user's file.
+        config = mergeDeep(DEFAULT_CONFIG, {});
+      }
     } else {
       console.log('[Config] No config.json found, using defaults + env. Run npm run setup to create one.');
       config = DEFAULT_CONFIG;
@@ -335,17 +423,28 @@ function persistedShape(newConfig) {
   };
 }
 
+/** What's wrong with config.json, in words for the server window / app. */
+function describeConfigError() {
+  if (!configError) return null;
+  // The file's path goes last: the desktop app shows the first 300 characters.
+  return `config.json can't be read (${configError.problem}) and there's no backup to restore. `
+    + `Fix it in a text editor, then start Vault again. File: ${configError.file}`;
+}
+
 function saveConfig(newConfig) {
+  if (configError) {
+    // Never replace the user's (broken) settings with factory defaults.
+    throw new Error(`Settings were not saved: ${describeConfigError()}`);
+  }
   const toSave = persistedShape(newConfig);
   // Ensure enablement is true when onboarding exists
   if (toSave.onboarding) {
     toSave.onboarding.enablement = true;
   }
-  // Atomic (temp file + rename): a crash mid-write used to leave a truncated
-  // config.json, and the server then started on built-in defaults.
-  const tmpPath = `${CONFIG_PATH}.tmp`;
-  fs.writeJsonSync(tmpPath, toSave, { spaces: 2 });
-  fs.renameSync(tmpPath, CONFIG_PATH);
+  // Atomic and durable (temp file + fsync + rename), and the previous
+  // version is kept as config.json.bak: a crash or power cut mid-write used
+  // to be able to leave a truncated config.json.
+  writeFileAtomicSync(CONFIG_PATH, `${JSON.stringify(toSave, null, 2)}\n`);
   config = null; // force reload
   return loadConfig();
 }
@@ -355,4 +454,4 @@ function getConfig() {
   return config;
 }
 
-module.exports = { loadConfig, getConfig, saveConfig, CONFIG_PATH, DEFAULT_CONFIG, _internals: { persistedShape, migrateLegacyRateLimits, LEGACY_GENERAL_RATE_LIMIT_MAX, LEGACY_UPLOAD_RATE_LIMIT_MAX } };
+module.exports = { loadConfig, getConfig, saveConfig, CONFIG_PATH, DEFAULT_CONFIG, configError: () => configError, loadedFromFile: () => loadedFromFile, describeConfigError, _internals: { readConfigFile, describeJsonError, resetForTest: () => { config = null; configError = null; }, persistedShape, migrateLegacyRateLimits, LEGACY_GENERAL_RATE_LIMIT_MAX, LEGACY_UPLOAD_RATE_LIMIT_MAX } };

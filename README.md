@@ -505,6 +505,9 @@ ffmpeg or ffprobe is missing or can't run. Check which ones Vault picked (see [f
 
 **Vault stops answering when my Mac locks** — it's going to sleep. Check that **Settings → Connection → Keep running when the computer is locked** is on, keep the lid open and the charger in. See [When your computer locks or goes idle](#when-your-computer-locks-or-goes-idle).
 
+**Vault won't start: "config.json can't be read"**
+Vault keeps a last good copy of `server/config.json` (`config.json.bak`) and of each data file in `server/data/` (`*.bak`). If one of them gets damaged, Vault puts the last good copy back by itself when it starts and keeps the damaged file next to it (`config.json.broken-<time>`, `<name>.json.corrupt-<time>`). That covers a typo after editing the file by hand and an empty file after a power cut. Vault only stops when there's no usable copy. Then the message names the line and column of the mistake (often a missing or extra comma or quote): fix it in a text editor and start Vault again. Moving `config.json` away runs first-time setup again, but your password and settings start from scratch. The `.bak` and `.broken-` files hold the same secrets as `config.json`, so don't share them.
+
 **Something looks broken right after an update** — restart the server. Open tabs notice the new version and offer a **Reload**; if one doesn't, hard-reload it (`Ctrl + Shift + R`, Mac `Cmd + Shift + R`).
 
 **Start over** — delete `server/config.json` and restart; the wizard appears again. Your media files are not touched.

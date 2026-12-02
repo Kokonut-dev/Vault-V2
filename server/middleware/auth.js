@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { getConfig } = require('../config');
 const fs = require('fs-extra');
 const path = require('path');
+const { readJsonOrQuarantine, writeFileAtomicSync, describeCorrupt } = require('../utils/fileUtils');
 const sessions = require('../services/sessions');
 
 // Media tokens (GET /api/auth/media-token) only unlock media reads (GET/HEAD
@@ -64,7 +65,9 @@ let blacklist = new Set();
 function loadBlacklist() {
   try {
     if (fs.existsSync(BLACKLIST_PATH)) {
-      const data = fs.readJsonSync(BLACKLIST_PATH);
+      // A damaged list is restored from its backup: losing it would make
+      // every signed-out session valid again.
+      const data = readJsonOrQuarantine(BLACKLIST_PATH, [], { onCorrupt: (info) => console.warn(`[Auth] ${describeCorrupt(info)}`) });
       blacklist = new Set(Array.isArray(data) ? data.filter(t => typeof t === 'string') : []);
       // Expired tokens are rejected anyway; keeping them only grew the file
       // (and every lookup) forever — the old cleanup skipped every entry.
@@ -90,8 +93,8 @@ function pruneBlacklist(now = Date.now()) {
 
 function saveBlacklist() {
   try {
-    fs.ensureDirSync(path.dirname(BLACKLIST_PATH));
-    fs.writeJsonSync(BLACKLIST_PATH, Array.from(blacklist));
+    // Atomic + durable: a crash mid-write used to be able to truncate it.
+    writeFileAtomicSync(BLACKLIST_PATH, JSON.stringify(Array.from(blacklist)));
   } catch (err) {
     console.warn('[Auth] Failed to save blacklist:', err.message);
   }

@@ -148,11 +148,142 @@ async function cleanCache(cacheDir, maxSizeMB) {
 // of racing on the temp file.
 const writeChains = new Map();
 
+// ---------------------------------------------------------------------------
+// Durable saves and a last good copy
+//
+// A save goes: write `<file>.tmp` → fsync it → (keep the current file as
+// `<file>.bak`) → rename over `<file>` → fsync the folder.
+//
+// - The fsyncs are what make "atomic" survive a power cut. Without them the
+//   rename can reach the disk before the data does, and on many filesystems
+//   (exFAT/FAT32 USB drives, NTFS, APFS, ext4 without auto_da_alloc) the
+//   file comes back empty after the plug is pulled.
+// - `.bak` is a *copy* (not a hard link), so a file edited in place by hand
+//   can't change the backup with it. For data files (writeJsonAtomic) it is
+//   refreshed at most once per BACKUP_EVERY_MS per file, which bounds the
+//   extra disk work while a scan saves the library over and over; small,
+//   rarely saved files (writeFileAtomicSync: config.json) back up on every
+//   save. readJsonOrQuarantine and the config loader fall back to it when
+//   the main file can't be read.
+// ---------------------------------------------------------------------------
+
+const BACKUP_SUFFIX = '.bak';
+const BACKUP_EVERY_MS = 60 * 1000;
+const lastBackupAt = new Map();
+
+function backupDue(filePath, now = Date.now()) {
+  const last = lastBackupAt.get(filePath);
+  return last === undefined || now - last >= BACKUP_EVERY_MS;
+}
+
+/** fsync a folder so a rename inside it is on disk (no-op on Windows). */
+async function syncDir(dir) {
+  if (process.platform === 'win32') return;
+  let handle;
+  try {
+    handle = await fs.promises.open(dir, 'r');
+    await handle.sync();
+  } catch { /* best effort: some filesystems can't fsync a folder */ } finally {
+    if (handle) await handle.close().catch(() => {});
+  }
+}
+
+function syncDirSync(dir) {
+  if (process.platform === 'win32') return;
+  let fd;
+  try {
+    fd = fs.openSync(dir, 'r');
+    fs.fsyncSync(fd);
+  } catch { /* best effort */ } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ }
+  }
+}
+
+/** Copy the current file to `<file>.bak` (via a temp name, so a half-made
+ *  backup never replaces a good one). Never throws: a missing backup must
+ *  not stop the real save. */
+async function keepBackup(filePath) {
+  if (!backupDue(filePath)) return true;
+  const bak = filePath + BACKUP_SUFFIX;
+  const tmp = `${bak}.tmp`;
+  try {
+    await fs.promises.copyFile(filePath, tmp, fs.constants.COPYFILE_FICLONE);
+    await fs.promises.rename(tmp, bak);
+    lastBackupAt.set(filePath, Date.now());
+    return true;
+  } catch (err) {
+    // Nothing to keep yet (first save), or no room for the copy.
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    return err.code !== 'ENOENT';
+  }
+}
+
 /**
- * Write JSON off the event loop and atomically: serialize to `<file>.tmp`,
- * then rename over the target. A crash mid-write can no longer truncate
- * library.json / playlists.json, and compact output (no `spaces: 2`) keeps
- * large libraries small and fast to write.
+ * The file didn't exist before this save, but a `.bak` does: it is left over
+ * from before the file was deleted (e.g. "delete config.json to start over")
+ * and would bring old data back if the new file were ever damaged. Replace it
+ * with the file just written.
+ */
+function dropStaleBackupSync(filePath) {
+  const bak = filePath + BACKUP_SUFFIX;
+  if (!fs.existsSync(bak)) return;
+  try {
+    fs.copyFileSync(filePath, bak);
+    lastBackupAt.set(filePath, Date.now());
+  } catch { /* best effort */ }
+}
+
+/** Sync version for small files. Only a file that still parses as JSON is
+ *  kept: config.json can be edited by hand while Vault runs, and a typo must
+ *  not become the "last good copy". */
+function keepBackupSync(filePath) {
+  const bak = filePath + BACKUP_SUFFIX;
+  const tmp = `${bak}.tmp`;
+  try {
+    JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
+    fs.copyFileSync(filePath, tmp, fs.constants.COPYFILE_FICLONE);
+    fs.renameSync(tmp, bak);
+    lastBackupAt.set(filePath, Date.now());
+    return true;
+  } catch (err) {
+    // Missing, unreadable or not JSON: leave the existing backup alone.
+    try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ }
+    return err.code !== 'ENOENT';
+  }
+}
+
+/**
+ * Write text to a file durably and atomically (see above). Synchronous — for
+ * small files that are saved rarely (config.json, the signed-out token list).
+ *
+ * @param {string} filePath
+ * @param {string} text
+ * @param {{ backup?: boolean, mode?: number }} [options] `backup: false` skips
+ *   the `.bak` copy (used when the current file is the broken one).
+ */
+function writeFileAtomicSync(filePath, text, options = {}) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const hadFile = options.backup === false ? true : keepBackupSync(filePath);
+  const tmp = `${filePath}.tmp`;
+  const fd = fs.openSync(tmp, 'w', options.mode);
+  try {
+    fs.writeFileSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, filePath);
+  syncDirSync(dir);
+  if (!hadFile) dropStaleBackupSync(filePath);
+}
+
+/**
+ * Write JSON off the event loop, atomically and durably: serialize to
+ * `<file>.tmp`, fsync it, keep the current file as `<file>.bak` (at most once
+ * a minute), rename over the target and fsync the folder. A crash or power
+ * cut mid-save leaves either the old or the new file — never an empty one —
+ * and compact output (no `spaces: 2`) keeps large libraries small and fast.
  *
  * @param {string} filePath destination path
  * @param {*} data JSON-serializable value
@@ -162,16 +293,25 @@ function writeJsonAtomic(filePath, data) {
   const prev = writeChains.get(filePath) || Promise.resolve();
   const next = prev
     .then(async () => {
-      await fs.ensureDir(path.dirname(filePath));
+      const dir = path.dirname(filePath);
+      await fs.ensureDir(dir);
+      // Serialize when this write runs, so a queued save stores the latest data.
+      const text = JSON.stringify(data) ?? 'null';
       const tmpPath = `${filePath}.tmp`;
-      await fs.writeJson(tmpPath, data); // compact: no spaces → smaller + faster
-      await fs.move(tmpPath, filePath, { overwrite: true });
-    })
-    .catch(err => {
-      // Keep the chain alive after a failure; surface via rethrow to callers.
-      throw err;
+      const handle = await fs.promises.open(tmpPath, 'w');
+      try {
+        await handle.writeFile(text);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      const hadFile = await keepBackup(filePath);
+      await fs.promises.rename(tmpPath, filePath);
+      await syncDir(dir);
+      if (!hadFile) dropStaleBackupSync(filePath);
     });
-  // Store the settled state so later writes proceed even after a failure.
+  // Store the settled state so later writes proceed even after a failure;
+  // the caller still sees the rejection.
   writeChains.set(filePath, next.catch(() => {}));
   return next;
 }
@@ -191,42 +331,88 @@ function pipeFile(file, res) {
   return stream.pipe(res);
 }
 
-/**
- * Read a JSON data file for a store. A missing file gives `fallback`. A file
- * that can't be parsed — or isn't the expected shape (array vs object) — is
- * moved aside to `<file>.corrupt-<timestamp>` before `fallback` is used, so
- * the next save can't overwrite the only copy of the user's data with an
- * empty list. (Before, a single bad byte meant the whole history, playlists
- * or library were silently replaced.)
- *
- * @param {string} filePath
- * @param {*} fallback value used when the file is missing or unreadable
- * @param {{ onCorrupt?: (info: { file: string, backup: string|null, error: string }) => void }} [options]
- */
-function readJsonOrQuarantine(filePath, fallback, options = {}) {
-  if (!fs.existsSync(filePath)) return fallback;
-  let error;
+/** Parse a JSON file and check its shape against `fallback` (list vs object). */
+function readJsonShaped(filePath, fallback) {
   try {
-    const value = fs.readJsonSync(filePath);
+    // Strip a byte-order mark (Windows Notepad adds one), as readJsonSync did.
+    const value = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
     const wantArray = Array.isArray(fallback);
     const okShape = wantArray ? Array.isArray(value)
       : (fallback && typeof fallback === 'object') ? (value && typeof value === 'object' && !Array.isArray(value))
         : true;
-    if (okShape) return value;
-    error = `expected ${wantArray ? 'a list' : 'an object'}`;
+    if (okShape) return { ok: true, value };
+    return { ok: false, error: `expected ${wantArray ? 'a list' : 'an object'}` };
   } catch (err) {
-    error = err.message;
+    return { ok: false, error: err.message };
   }
+}
+
+/**
+ * Read a JSON data file for a store. A missing file gives `fallback`. A file
+ * that can't be parsed — or isn't the expected shape (array vs object) — is
+ * moved aside to `<file>.corrupt-<timestamp>`, so the next save can't
+ * overwrite the only copy of the user's data with an empty list. (Before, a
+ * single bad byte meant the whole history, playlists or library were
+ * silently replaced.)
+ *
+ * Then the last good copy, `<file>.bak` (kept by every save), is put back in
+ * its place and used. Only when there is no usable backup either does the
+ * store start from `fallback`.
+ *
+ * @param {string} filePath
+ * @param {*} fallback value used when the file is missing or unreadable
+ * @param {{ onCorrupt?: (info: { file: string, backup: string|null, error: string, restored: boolean }) => void }} [options]
+ */
+function readJsonOrQuarantine(filePath, fallback, options = {}) {
+  if (!fs.existsSync(filePath)) return fallback;
+  const read = readJsonShaped(filePath, fallback);
+  if (read.ok) {
+    // Files from before backups existed (or never saved twice) get their
+    // first last-good copy now, while they're known to be readable.
+    if (!fs.existsSync(filePath + BACKUP_SUFFIX)) {
+      try { fs.copyFileSync(filePath, filePath + BACKUP_SUFFIX); } catch { /* read-only: fine */ }
+    }
+    return read.value;
+  }
+  const { error } = read;
+
   let backup = `${filePath}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   try {
     fs.moveSync(filePath, backup, { overwrite: false });
   } catch {
     backup = null;
   }
-  const info = { file: filePath, backup, error };
+
+  // The last good copy goes back in place (on disk too: otherwise, if
+  // nothing is saved before the next start, the file would be missing and
+  // the store would come back empty).
+  let value = fallback;
+  let restored = false;
+  const bak = filePath + BACKUP_SUFFIX;
+  if (fs.existsSync(bak)) {
+    const fromBackup = readJsonShaped(bak, fallback);
+    if (fromBackup.ok) {
+      try {
+        fs.copyFileSync(bak, filePath);
+        value = fromBackup.value;
+        restored = true;
+      } catch { /* keep the fallback */ }
+    }
+  }
+
+  const info = { file: filePath, backup, error, restored };
   if (options.onCorrupt) options.onCorrupt(info);
-  else console.error(`[Data] ${path.basename(filePath)} is unreadable (${error}); ${backup ? `kept a copy at ${backup}` : 'could not move it aside'} and started fresh.`);
-  return fallback;
+  else console.error(`[Data] ${describeCorrupt(info)}`);
+  return value;
+}
+
+/** One line for the log about a file readJsonOrQuarantine had to repair. */
+function describeCorrupt({ file, backup, error, restored }) {
+  const name = path.basename(file);
+  const kept = backup ? `the damaged file was kept at ${backup}` : 'the damaged file could not be moved aside';
+  return restored
+    ? `${name} was unreadable (${error}); restored the last good copy (${name}${BACKUP_SUFFIX}) — ${kept}.`
+    : `${name} is unreadable (${error}) and there is no usable backup; starting fresh — ${kept}.`;
 }
 
 /**
@@ -305,8 +491,12 @@ module.exports = {
   parseMovieFilename,
   cleanCache,
   writeJsonAtomic,
+  writeFileAtomicSync,
   flushWrites,
   sendFileWithRange,
   readJsonOrQuarantine,
+  readJsonShaped,
+  describeCorrupt,
+  BACKUP_SUFFIX,
   pipeFile,
 };

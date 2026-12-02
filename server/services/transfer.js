@@ -45,6 +45,7 @@ const VERSION = 1;
 const MANIFEST = 'vault-transfer.json';
 
 // Top-level names in server/data that must not travel.
+const NOT_DATA_RE = /\.(tmp|bak)$|\.corrupt-[^/]*$/i;
 const SKIP_DATA = new Set(['backups', 'trash', 'trash.json', 'bruteforce.json', 'recovery.json', 'library.db', 'library.db-wal', 'library.db-shm', 'library.db-journal']);
 const CACHE_DIRS = ['covers', 'lyrics'];
 const JUNK = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\._.+|\.Spotlight-V100|\.Trashes|\.fseventsd|\.TemporaryItems|\.AppleDouble|__MACOSX|.+\.vault-partial|\.vault-transfer-upload-.+)$/i;
@@ -293,7 +294,8 @@ async function planExport({ includeMedia = true, serverDir = SERVER_DIR, config,
 
   for await (const file of walk(dataDir)) {
     const top = file.rel.split('/')[0];
-    if (SKIP_DATA.has(top) || /\.tmp$/i.test(file.rel)) continue;
+    // Temp files, last-good copies (.bak) and damaged files kept aside aren't data.
+    if (SKIP_DATA.has(top) || NOT_DATA_RE.test(file.rel)) continue;
     entries.push({ name: `data/${file.rel}`, size: file.size, mtime: file.mtime, path: file.path });
     counts.dataFiles += 1;
   }
@@ -625,7 +627,7 @@ async function importTransfer({ source, mediaDir, copyMedia = true, serverDir = 
     let destRel = null;
     if (entry.rel.startsWith('data/')) {
       const top = entry.rel.split('/')[1];
-      if (SKIP_DATA.has(top)) continue;
+      if (SKIP_DATA.has(top) || NOT_DATA_RE.test(entry.rel)) continue;
       destRel = renameRel(entry.rel);
       dataFiles += 1;
     } else if (CACHE_DIRS.some(sub => entry.rel.startsWith(`cache/${sub}/`))) {

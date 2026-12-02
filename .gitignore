@@ -27,6 +27,10 @@ server/bin/
 # Server config (contains secrets)
 server/config.json
 server/config.json.tmp
+# Last good copy and broken copies of config.json (same secrets)
+server/config.json.bak
+server/config.json.bak.tmp
+server/config.json.broken-*
 server/.env
 
 # OS

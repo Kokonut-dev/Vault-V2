@@ -23,7 +23,7 @@ const { resolveNestedAsset } = require('./utils/spaAssets');
 const clientBuild = require('./utils/clientBuild');
 const https = require('https');
 
-const { loadConfig, getConfig } = require('./config');
+const { loadConfig, getConfig, configError, describeConfigError } = require('./config');
 const createCorsMiddleware = require('./middleware/cors');
 const createCompression = require('./middleware/compression');
 const { authMiddleware } = require('./middleware/auth');
@@ -53,6 +53,14 @@ const logger = require('./utils/logger');
 
 // Load config
 const config = loadConfig();
+
+// config.json is there but neither it nor its backup can be read: say what's
+// wrong and stop (the launcher shows the message and doesn't retry) instead
+// of running on factory settings and offering first-time setup over it.
+if (configError()) {
+  logger.error(`Error: ${describeConfigError()}`);
+  process.exit(lifecycle.CONFIG_ERROR_CODE);
+}
 
 // Init services
 libraryService.init();
