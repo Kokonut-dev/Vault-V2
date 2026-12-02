@@ -14,8 +14,8 @@ const logger = require('../utils/logger');
 // Shared Range-aware streaming helper (moved to utils so the transcode cache
 // route can reuse it — F-16).
 const { sendFileWithRange, pipeFile } = require('../utils/fileUtils');
-const { itemParam } = require('../middleware/profileAccess');
-const { isAdminProfile } = require('../middleware/requireAdmin');
+const { itemParam, blockRestricted, visibleItems } = require('../middleware/profileAccess');
+const { isAdminProfile, requireAdmin } = require('../middleware/requireAdmin');
 const { srtToVtt, assToVtt } = require('../utils/subtitleConvert');
 
 // Age-limited profiles can't open or stream items above their limit.
@@ -177,6 +177,69 @@ router.get('/trickplay/:id/:sheet', (req, res) => {
 // Lyrics for Now Playing: a sidecar Song.lrc / Song.txt next to the audio
 // file (read fresh, so files added later work without a rescan), else the
 // lyrics in the file's tags. See services/lyrics.js.
+// Lyrics found online (LRCLIB), saved as Song.lrc / Song.txt next to the
+// song. See services/lyricsOnline.js. Off until an admin turns it on.
+const lyricsOnline = require('../services/lyricsOnline');
+
+function lyricsError(res, err) {
+  if (err instanceof lyricsOnline.SaveError) return res.status(err.status).json({ error: err.message, code: err.code });
+  if (err instanceof lyricsOnline.LrclibError) return res.status(502).json({ error: err.message, code: 'LRCLIB_FAILED' });
+  logger.warn(`[Lyrics] ${err.message}`);
+  return res.status(500).json({ error: 'Saving the lyrics failed', code: 'LYRICS_SAVE_FAILED' });
+}
+
+// The whole library: start / follow / stop "find missing lyrics".
+router.get('/lyrics-missing', requireAdmin, (req, res) => {
+  res.json({ enabled: lyricsOnline.enabled(), ...lyricsOnline.jobStatus() });
+});
+router.post('/lyrics-missing', requireAdmin, (req, res) => {
+  try {
+    const songs = visibleItems(req, libraryService.getByType('music'));
+    res.status(202).json(lyricsOnline.startFetchMissing(songs));
+  } catch (err) {
+    lyricsError(res, err);
+  }
+});
+router.delete('/lyrics-missing', requireAdmin, (req, res) => {
+  res.json(lyricsOnline.cancelFetchMissing());
+});
+
+// One song: candidates to pick from (title/artist/album can be corrected).
+router.get('/lyrics/:id/online', async (req, res) => {
+  const item = libraryService.getById(req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  if (!lyricsOnline.enabled()) {
+    return res.json({ enabled: false, canEnable: isAdminProfile(req.profileId) && !req.accountId, candidates: [] });
+  }
+  const overrides = {};
+  for (const key of ['title', 'artist', 'album']) {
+    if (typeof req.query[key] === 'string') overrides[key] = req.query[key].slice(0, 200);
+  }
+  try {
+    const { tags, candidates } = await lyricsOnline.findCandidates(item, overrides);
+    res.json({ enabled: true, tags, candidates });
+  } catch (err) {
+    lyricsError(res, err);
+  }
+});
+
+// One song: save the picked entry. `replace` swaps an existing lyrics file
+// (kept as <file>.bak).
+router.post('/lyrics/:id/online', blockRestricted, async (req, res) => {
+  const item = libraryService.getById(req.params.id);
+  if (!item) return res.status(404).json({ error: 'Item not found' });
+  if (!lyricsOnline.enabled()) return res.status(409).json({ error: 'LRCLIB is switched off', code: 'PROVIDER_OFF' });
+  try {
+    const saved = await lyricsOnline.saveById(item, req.body?.lrclibId, { replace: req.body?.replace === true });
+    const now = require('../services/lyrics').lyricsFor(item);
+    logger.info(`[Lyrics] saved ${saved.synced ? 'synced' : 'plain'} lyrics for "${item.title}" (${saved.location})`);
+    events.broadcast('lyrics:changed', { id: item.id });
+    res.json({ id: item.id, location: saved.location, ...now });
+  } catch (err) {
+    lyricsError(res, err);
+  }
+});
+
 router.get('/lyrics/:id', (req, res) => {
   const item = libraryService.getById(req.params.id);
   if (!item) return res.status(404).json({ error: 'Item not found' });

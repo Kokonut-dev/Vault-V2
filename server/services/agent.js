@@ -380,10 +380,12 @@ function status() {
   const tmdb = providerConfig('tmdb');
   const musicbrainz = providerConfig('musicbrainz');
   const nfo = providerConfig('nfo');
+  const lrclib = providerConfig('lrclib');
   return {
     tmdb: { enabled: isEnabled('tmdb'), requiresKey: true, switchedOn: !!tmdb.enabled, hasKey: !!tmdb.apiKey },
     musicbrainz: { enabled: isEnabled('musicbrainz'), requiresKey: false, switchedOn: !!musicbrainz.enabled, hasKey: false },
     nfo: { enabled: nfo.enabled !== false, requiresKey: false, switchedOn: nfo.enabled !== false, hasKey: false },
+    lrclib: { enabled: isEnabled('lrclib'), requiresKey: false, switchedOn: !!lrclib.enabled, hasKey: false },
   };
 }
 

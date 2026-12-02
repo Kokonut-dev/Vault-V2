@@ -135,12 +135,15 @@ function readText(file) {
 
 /**
  * Lyrics for a library item: `{ synced, lines, lyrics, source }` where
- * `source` is `file` (sidecar), `tags` (from the audio file, cached by the
- * scanner) or null.
+ * `source` is `file` (sidecar), `online` (found online, kept in Vault's
+ * cache because the music folder is read-only), `tags` (from the audio
+ * file, cached by the scanner) or null.
  */
 function lyricsFor(item) {
   const candidates = [
     ['file', findSidecar(item?.path)],
+    // Found online for a song in a read-only folder (services/lyricsOnline).
+    ['online', require('./lyricsOnline').cachedOnlineFile(item?.id)],
     ['tags', item?.lyricsPath],
   ];
   for (const [source, file] of candidates) {

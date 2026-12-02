@@ -1667,6 +1667,29 @@ class ApiClient {
     return this.request(`/api/media/lyrics/${id}`);
   }
 
+  /** Lyrics candidates from LRCLIB; `params` can correct title/artist/album. */
+  findLyricsOnline(id, params = {}) {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null));
+    return this.request(`/api/media/lyrics/${id}/online${qs.toString() ? `?${qs}` : ''}`, { retry: false });
+  }
+
+  /** Save a LRCLIB entry as Song.lrc / Song.txt; `replace` swaps an existing file. */
+  saveLyricsOnline(id, lrclibId, replace = false) {
+    return this.request(`/api/media/lyrics/${id}/online`, { method: 'POST', body: { lrclibId, replace }, retry: false });
+  }
+
+  getMissingLyricsJob() {
+    return this.request('/api/media/lyrics-missing');
+  }
+
+  startMissingLyrics() {
+    return this.request('/api/media/lyrics-missing', { method: 'POST', retry: false });
+  }
+
+  cancelMissingLyrics() {
+    return this.request('/api/media/lyrics-missing', { method: 'DELETE', retry: false });
+  }
+
   getTrickplay(id) {
     return this.request(`/api/media/trickplay/${id}`);
   }
