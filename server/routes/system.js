@@ -196,7 +196,7 @@ router.get('/agents', (req, res) => {
 });
 
 router.post('/agents/:provider', (req, res) => {
-  const allowed = ['tmdb', 'musicbrainz', 'nfo'];
+  const allowed = ['tmdb', 'musicbrainz', 'nfo', 'lrclib'];
   const { provider } = req.params;
   if (!allowed.includes(provider)) return res.status(400).json({ error: 'Unknown provider' });
   const config = getConfig();

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Find lyrics online (branch `arena/7f8ca9e6-vault-v2`)
+
+### Added
+- **Find lyrics online for songs that have none.** Vault looks them up on [LRCLIB](https://lrclib.net), a free lyrics database with synced and plain lyrics, and saves the one you pick next to the song as `Song.lrc` (synced) or `Song.txt` (plain). It works like a file you added yourself, and other players can use it too.
+  - **One song:** open the lyrics in Now Playing and press **Find lyrics online**. You get a list of matches, each marked *Synced*, *Plain* or *Instrumental*, with the album, length and first lines. The exact match for your song's title, artist and length is marked *Best match*. Fix the title or artist and search again if needed, then press **Use**.
+  - **Wrong lyrics?** The same search is in the lyrics toolbar. The lyrics you pick replace the old file, which is kept as `Song.lrc.bak` / `Song.txt.bak`.
+  - **The whole library:** Server → Services → **Find missing lyrics** checks every song without lyrics. It only saves exact matches (title, artist and length within 2 seconds). It never saves a guess. Songs without an artist tag are skipped and counted, so you can fix them first with *Fix metadata*. You can stop it at any time, and it stops by itself if LRCLIB can't be reached.
+  - **Read-only music folders** (a network share, for example) still work: the lyrics are kept in Vault's cache instead.
+  - **Off until you turn it on,** like the other online agents, so no song titles leave your server unasked. Admins can switch it on from the lyrics panel or under Server → Metadata agents. Only the title, artist, album and length are sent.
+  - Follows LRCLIB's rules: Vault identifies itself, sends one request at a time with a short pause, and waits as long as LRCLIB asks when it is busy.
+
 ## [Unreleased] — Lyrics show up, and MusicBrainz finds your songs (branch `arena/0172d508-vault-v2`)
 
 ### Fixed

@@ -72,6 +72,50 @@ async function detectAdmin() {
   }
 }
 
+let lyricsPoll = null;
+
+/** Start/stop buttons for "Find missing lyrics", and progress while it runs. */
+function wireLyricsJob(ctx, initial) {
+  clearTimeout(lyricsPoll);
+  const row = ctx.body.querySelector('[data-lyrics-job]');
+  if (!row) return;
+  const redraw = (job) => {
+    const current = ctx.body.querySelector('[data-lyrics-job]');
+    if (!current || ctx.isCurrent?.() === false) return;
+    const wasRunning = !!current.querySelector('[data-lyrics-job-stop]');
+    if (wasRunning === !!job?.running) {
+      current.querySelector('[data-lyrics-job-text]').textContent = lyricsJobText(job);
+      current.classList.toggle('ok', !job?.running && !!job?.finishedAt && !job?.error);
+      // A run with nothing to look up is already done when the start
+      // request returns: make the button usable again.
+      current.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    } else {
+      current.outerHTML = lyricsJobRow(job);
+      wireLyricsJob(ctx, job);
+      return;
+    }
+    if (job?.running) lyricsPoll = setTimeout(poll, 2000);
+  };
+  const poll = async () => {
+    const job = await api.getMissingLyricsJob().catch(() => null);
+    if (job) redraw(job);
+  };
+  row.querySelector('[data-lyrics-job-start]')?.addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true;
+    try {
+      redraw(await api.startMissingLyrics());
+    } catch (err) {
+      event.currentTarget.disabled = false;
+      toast.error(err.message);
+    }
+  });
+  row.querySelector('[data-lyrics-job-stop]')?.addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true;
+    await api.cancelMissingLyrics().catch(() => {});
+  });
+  if (initial?.running) lyricsPoll = setTimeout(poll, 2000);
+}
+
 export async function renderSystem(container) {
   container.className = 'page';
   container.innerHTML = `
@@ -130,6 +174,7 @@ export async function renderSystem(container) {
   for (const name of JOB_EVENTS) window.addEventListener(name, onJob);
   onUnmount(() => {
     clearTimeout(jobsTimer);
+    clearTimeout(lyricsPoll);
     for (const name of JOB_EVENTS) window.removeEventListener(name, onJob);
   });
 
@@ -639,7 +684,37 @@ const AGENTS = {
   tmdb: { name: 'TMDb', about: 'Movie and TV posters, plots and cast. Needs a free API key from themoviedb.org.' },
   musicbrainz: { name: 'MusicBrainz', about: 'Album and artist details for music. No key needed.' },
   nfo: { name: 'NFO files', about: 'Reads .nfo files next to your media (Kodi/Jellyfin style).' },
+  lrclib: { name: 'LRCLIB lyrics', about: 'Finds synced and plain lyrics on lrclib.net for songs that have none, and saves them as .lrc / .txt next to the song. No key needed.' },
 };
+
+// "Find missing lyrics" (LRCLIB) — one line of status under the agents.
+function lyricsJobText(job) {
+  if (!job || (!job.running && !job.finishedAt)) return 'Looks up every song without lyrics and saves exact matches (title, artist and length must match).';
+  const found = (job.synced || 0) + (job.plain || 0);
+  const counts = [
+    `${plural(found, 'song')} found${job.synced ? ` (${job.synced} synced)` : ''}`,
+    job.notFound ? `${job.notFound} not on LRCLIB` : '',
+    job.instrumental ? `${job.instrumental} instrumental` : '',
+    job.noArtist ? `${plural(job.noArtist, 'song')} skipped — no artist tag (use Fix metadata)` : '',
+    job.failed ? `${job.failed} failed` : '',
+  ].filter(Boolean).join(' · ');
+  if (job.running) return `Checking ${job.done} of ${job.total}… ${counts}`;
+  if (!job.total) return 'Every song already has lyrics.';
+  const head = job.error ? `Stopped: ${job.error}.` : job.cancelled ? 'Stopped.' : 'Done.';
+  return `${head} ${counts}`;
+}
+
+function lyricsJobRow(job) {
+  return `
+    <div class="health-item ${job?.running ? '' : job?.finishedAt && !job.error ? 'ok' : ''}" data-lyrics-job>
+      ${icon('lyrics', { size: 16 })}
+      <div class="row-main"><div class="row-title">Find missing lyrics</div>
+      <div class="row-meta" data-lyrics-job-text aria-live="polite">${escapeHtml(lyricsJobText(job))}</div></div>
+      ${job?.running
+        ? '<button type="button" class="btn btn-secondary btn-sm" data-lyrics-job-stop>Stop</button>'
+        : '<button type="button" class="btn btn-secondary btn-sm" data-lyrics-job-start>Find lyrics</button>'}
+    </div>`;
+}
 
 function agentStatus(info) {
   if (info.enabled) return 'Active';
@@ -672,12 +747,13 @@ async function loadServices(ctx) {
     if (!isAdminError(err)) failed.push(label);
     return { ...fallback, _error: err };
   });
-  const [caps, scrobbleData, agentData, subsonic, profileData] = await Promise.all([
+  const [caps, scrobbleData, agentData, subsonic, profileData, lyricsJob] = await Promise.all([
     settle(api.getCapabilities(), {}, 'transcoding'),
     ctx.isAdmin ? settle(api.getScrobbles(20), { scrobbles: [] }, 'scrobbles') : Promise.resolve({ scrobbles: [] }),
     settle(api.getAgents(), { providers: {} }, 'metadata agents'),
     ctx.isAdmin ? settle(api.getSubsonic(), {}, 'Subsonic') : Promise.resolve({ _error: { status: 403 } }),
     ctx.isAdmin ? api.getProfiles().catch(() => ({ profiles: [] })) : Promise.resolve({ profiles: [] }),
+    ctx.isAdmin ? api.getMissingLyricsJob().catch(() => null) : Promise.resolve(null),
   ]);
   const profileList = Array.isArray(profileData) ? profileData : (profileData?.profiles || []);
   if (ctx.isCurrent?.() === false) return;
@@ -732,6 +808,7 @@ async function loadServices(ctx) {
             ${ctx.isAdmin ? `<input type="checkbox" role="switch" class="switch" data-agent-toggle="${key}" aria-label="Use ${escapeAttr(meta.name)}"${info.switchedOn ? ' checked' : ''}>` : ''}
           </div>`;
       }).join('') || '<div class="row-meta">No metadata agents reported.</div>'}
+      ${ctx.isAdmin && providers.lrclib?.enabled ? lyricsJobRow(lyricsJob) : ''}
       </div>
     </section>
 
@@ -815,6 +892,8 @@ async function loadServices(ctx) {
       await loadServices(ctx);
     }));
   });
+
+  wireLyricsJob(ctx, lyricsJob);
 
   body.querySelectorAll('[data-agent-toggle]').forEach(input => {
     input.addEventListener('change', async () => {

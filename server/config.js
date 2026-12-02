@@ -129,6 +129,7 @@ const DEFAULT_CONFIG = {
     // machine unless a provider is explicitly enabled here.
     providers: {
       musicbrainz: { enabled: false },
+      lrclib: { enabled: false },
       tmdb: { enabled: false, apiKey: '' },
       nfo: { enabled: true }
     }

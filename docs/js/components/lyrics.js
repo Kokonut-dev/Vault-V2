@@ -7,13 +7,19 @@
  * Synced lyrics highlight the current line, a click seeks there, and an
  * offset nudge fixes files whose timings drift.
  *
- * Lyrics text comes from files and tags, so it is always escaped.
+ * Songs without lyrics (or with wrong ones) can look them up on LRCLIB:
+ * "Find lyrics online" lists matches, and the one you pick is saved as
+ * Song.lrc / Song.txt next to the song (server: services/lyricsOnline.js).
+ *
+ * Lyrics text comes from files, tags and the internet, so it is always
+ * escaped.
  */
 import { api } from '../api.js';
 import { store } from '../store.js';
 import { icon } from '../utils/icons.js';
 import { escapeHtml } from '../utils/format.js';
 import { activeTime } from '../utils/activeMedia.js';
+import { toast } from './toast.js';
 
 const OFFSET_KEY = 'vault_lyrics_offset';
 const OPEN_KEY = 'vault_lyrics_open';
@@ -27,6 +33,7 @@ let offset = Number(localStorage.getItem(OFFSET_KEY) || 0);
 let activeIndex = -1;
 let currentItemId = null;
 let loadedItemId = null;
+let searchState = null; // Find lyrics online: { item, title, artist, loading, data, error }
 
 function formatOffset(value) {
   const rounded = Math.round(value * 10) / 10;
@@ -37,24 +44,40 @@ function isOpen() {
   return !!container && !container.hidden;
 }
 
+const findOnlineButton = (label, cls = 'btn btn-ghost btn-sm') => `<button type="button" class="${cls}" data-lyrics-online>${icon('search', { size: 13 })}${label}</button>`;
+
+function wireFindOnline() {
+  container.querySelectorAll('[data-lyrics-online]').forEach(button => {
+    button.addEventListener('click', () => openSearch());
+  });
+}
+
 function render() {
   if (!container) return;
+  searchState = null;
 
   if (!lines.length && !plain) {
     container.innerHTML = `<div class="lyrics-empty">${icon('lyrics', { size: 26 })}
       <div class="empty-state-title">No lyrics for this track</div>
-      <div class="empty-state-text">Put a <code>.lrc</code> (synced) or <code>.txt</code> file with the same name next to the audio file, or add lyrics to its tags.</div>
+      <div class="empty-state-text">Find them online, or put a <code>.lrc</code> (synced) or <code>.txt</code> file with the same name next to the audio file.</div>
+      ${findOnlineButton('Find lyrics online', 'btn btn-secondary btn-sm')}
     </div>`;
+    wireFindOnline();
     return;
   }
 
   if (!synced) {
-    container.innerHTML = `<div class="lyrics-plain">${plain.split('\n').map(l => (l.trim() ? `<p>${escapeHtml(l)}</p>` : '<p class="lyrics-gap" aria-hidden="true"></p>')).join('')}</div>`;
+    container.innerHTML = `
+      <div class="lyrics-toolbar">${findOnlineButton('Wrong lyrics?')}</div>
+      <div class="lyrics-plain">${plain.split('\n').map(l => (l.trim() ? `<p>${escapeHtml(l)}</p>` : '<p class="lyrics-gap" aria-hidden="true"></p>')).join('')}</div>`;
+    wireFindOnline();
     return;
   }
 
   container.innerHTML = `
     <div class="lyrics-toolbar">
+      ${findOnlineButton('Wrong lyrics?')}
+      <span class="lyrics-toolbar-gap"></span>
       <button type="button" class="btn btn-ghost btn-sm" data-offset="-0.5" aria-label="Lyrics 0.5 seconds earlier">${icon('minus', { size: 13 })}0.5s</button>
       <span class="lyrics-offset" title="Lyrics timing offset">${formatOffset(offset)}</span>
       <button type="button" class="btn btn-ghost btn-sm" data-offset="0.5" aria-label="Lyrics 0.5 seconds later">+0.5s</button>
@@ -63,6 +86,7 @@ function render() {
       ${lines.map((line, index) => `<button type="button" role="listitem" class="lyrics-line" data-index="${index}" data-time="${Number(line.time) || 0}">${escapeHtml(line.text)}</button>`).join('')}
     </div>
   `;
+  wireFindOnline();
 
   container.querySelectorAll('[data-offset]').forEach(button => {
     button.addEventListener('click', () => {
@@ -83,7 +107,7 @@ function render() {
 }
 
 function highlight(index) {
-  if (!container || !synced) return;
+  if (!container || !synced || searchState) return;
   const nodes = container.querySelectorAll('.lyrics-line');
   nodes.forEach((node, i) => {
     node.classList.toggle('active', i === index);
@@ -96,6 +120,157 @@ function highlight(index) {
     const top = node.offsetTop - container.offsetTop - container.clientHeight / 2 + node.offsetHeight / 2;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     container.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Find lyrics online (LRCLIB)
+// ---------------------------------------------------------------------------
+
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function candidateRow(c) {
+  const kind = c.instrumental || (!c.synced && !c.plain)
+    ? '<span class="lyrics-badge">Instrumental</span>'
+    : c.synced ? '<span class="lyrics-badge is-synced">Synced</span>' : '<span class="lyrics-badge">Plain</span>';
+  const off = c.durationOff !== null && c.durationOff > 3 ? ` <span class="lyrics-off" title="Length differs from your file">(${c.durationOff}s off)</span>` : '';
+  const meta = [c.artist, c.album, c.duration ? formatDuration(c.duration) : ''].filter(Boolean).map(escapeHtml).join(' · ');
+  const usable = !c.instrumental && (c.synced || c.plain);
+  return `
+    <li class="lyrics-result">
+      <div class="lyrics-result-main">
+        <div class="lyrics-result-title">${escapeHtml(c.title)} ${kind}${c.best ? ' <span class="lyrics-badge is-best">Best match</span>' : ''}</div>
+        <div class="lyrics-result-meta">${meta}${off}</div>
+        ${c.preview ? `<div class="lyrics-result-preview">${escapeHtml(c.preview)}</div>` : ''}
+      </div>
+      ${usable ? `<button type="button" class="btn btn-secondary btn-sm" data-lyrics-use="${Number(c.id)}" aria-label="Use lyrics: ${escapeHtml(c.title)} by ${escapeHtml(c.artist)}">Use</button>` : ''}
+    </li>`;
+}
+
+function renderSearch() {
+  if (!container || !searchState) return;
+  const { title, artist, loading, data, error } = searchState;
+  const hasLyrics = lines.length > 0 || !!plain;
+  let body = '';
+  if (loading) {
+    body = '<div class="lyrics-loading"><span class="loading-dots"><span></span><span></span><span></span></span></div>';
+  } else if (error) {
+    body = `<div class="lyrics-notice is-error" role="alert">${escapeHtml(error)}</div>`;
+  } else if (data && data.enabled === false) {
+    body = data.canEnable
+      ? `<div class="lyrics-notice"><p>Online lyrics are switched off. Vault can look songs up on <strong>lrclib.net</strong>, a free lyrics database. Only the song’s title, artist, album and length are sent.</p>
+          <button type="button" class="btn btn-primary btn-sm" data-lyrics-enable>Turn on LRCLIB</button></div>`
+      : '<div class="lyrics-notice"><p>Online lyrics are switched off on this server. Ask the server owner to turn on LRCLIB under Server → Metadata agents.</p></div>';
+  } else if (data) {
+    body = data.candidates?.length
+      ? `<ul class="lyrics-results">${data.candidates.map(candidateRow).join('')}</ul>`
+      : `<div class="lyrics-notice">No lyrics found on LRCLIB.${artist ? ' Check the spelling, or try without the artist.' : ' Adding the artist usually helps.'}</div>`;
+  }
+
+  container.innerHTML = `
+    <div class="lyrics-search">
+      <div class="lyrics-search-head">
+        <span class="lyrics-search-title">Find lyrics online</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-lyrics-back>${hasLyrics ? 'Back to lyrics' : 'Cancel'}</button>
+      </div>
+      <form class="lyrics-search-form" data-lyrics-form>
+        <input class="form-input" name="title" value="${escapeHtml(title)}" placeholder="Song title" aria-label="Song title" autocomplete="off">
+        <input class="form-input" name="artist" value="${escapeHtml(artist)}" placeholder="Artist" aria-label="Artist" autocomplete="off">
+        <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+      </form>
+      <div class="lyrics-search-body" aria-live="polite">${body}</div>
+      <p class="lyrics-search-foot">Lyrics from <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">LRCLIB</a>. ${hasLyrics ? 'The one you pick replaces the current lyrics file (the old one is kept as .bak).' : 'The one you pick is saved as a .lrc or .txt file next to the song.'}</p>
+    </div>`;
+
+  container.querySelector('[data-lyrics-back]')?.addEventListener('click', () => {
+    searchState = null;
+    render();
+    if (synced) { activeIndex = -1; setLyricTime(activeTime()); }
+  });
+  container.querySelector('[data-lyrics-form]')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    searchState.title = form.elements.title.value.trim();
+    searchState.artist = form.elements.artist.value.trim();
+    runSearch(true);
+  });
+  container.querySelector('[data-lyrics-enable]')?.addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true;
+    try {
+      await api.setAgent('lrclib', { enabled: true });
+      toast.success('LRCLIB turned on');
+      runSearch(false);
+    } catch (err) {
+      event.currentTarget.disabled = false;
+      toast.error(err.message);
+    }
+  });
+  container.querySelectorAll('[data-lyrics-use]').forEach(button => {
+    button.addEventListener('click', () => useCandidate(Number(button.dataset.lyricsUse), button));
+  });
+}
+
+async function runSearch(withFields) {
+  const state = searchState;
+  if (!state) return;
+  state.loading = true;
+  state.error = null;
+  renderSearch();
+  try {
+    const params = withFields ? { title: state.title, artist: state.artist } : {};
+    const data = await api.findLyricsOnline(state.item.id, params);
+    if (searchState !== state) return;
+    state.data = data;
+    // First search: show what the server searched for (cleaned-up tags).
+    if (!withFields && data.tags) {
+      state.title = data.tags.title || state.title;
+      state.artist = data.tags.artist || state.artist;
+    }
+  } catch (err) {
+    if (searchState !== state) return;
+    state.error = err.message || 'The search failed';
+  }
+  state.loading = false;
+  renderSearch();
+}
+
+function openSearch() {
+  const item = store.get('currentTrack');
+  if (!item || !container) return;
+  // Untagged songs: "03 Lucky" → "Lucky"; "Unknown Artist" isn't an artist.
+  const title = String(item.title || '').replace(/^\s*(?:0\d{1,2}\s*[-._)]?|\d{1,3}\s*[-._)])\s+(?=\S)/, '');
+  const artist = /^unknown( artist)?$/i.test(String(item.artist || '').trim()) ? '' : String(item.artist || '');
+  searchState = { item, title, artist, loading: false, data: null, error: null };
+  runSearch(false);
+}
+
+async function useCandidate(lrclibId, button) {
+  const state = searchState;
+  if (!state) return;
+  const replace = lines.length > 0 || !!plain;
+  container.querySelectorAll('[data-lyrics-use]').forEach(b => { b.disabled = true; });
+  button.textContent = 'Saving…';
+  try {
+    const data = await api.saveLyricsOnline(state.item.id, lrclibId, replace);
+    if (searchState !== state) return;
+    loadedItemId = state.item.id;
+    lines = data.lines || [];
+    synced = !!data.synced && lines.length > 0;
+    plain = synced ? '' : (data.lyrics || lines.map(l => l.text).join('\n'));
+    activeIndex = -1;
+    render();
+    if (synced) setLyricTime(activeTime());
+    toast.success(data.location === 'vault'
+      ? 'Lyrics saved in Vault (the music folder is read-only)'
+      : `${synced ? 'Synced lyrics' : 'Lyrics'} saved next to the song`);
+  } catch (err) {
+    if (searchState !== state) return;
+    container.querySelectorAll('[data-lyrics-use]').forEach(b => { b.disabled = false; });
+    button.textContent = 'Use';
+    toast.error(err.message || 'Saving the lyrics failed');
   }
 }
 
@@ -118,6 +293,7 @@ export async function loadLyrics(item, target = container) {
   if (!container || !item) return;
   currentItemId = item.id;
   loadedItemId = item.id;
+  searchState = null;
   lines = [];
   synced = false;
   plain = '';
