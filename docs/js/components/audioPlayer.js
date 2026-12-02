@@ -1007,12 +1007,19 @@ function onEnded() {
   }
   const repeat = store.get('repeat');
   if (repeat === 'one') {
-    if (currentPlay?.transcoded && currentPlay.offset) {
+    // A transcoded URL can itself be pinned to a start offset (the server
+    // returns a fresh stream from that point). Seeking that element back to
+    // zero only rewinds the converted segment, not the original track — and
+    // at offset 0 some browsers still leave the ended stream exhausted. Ask
+    // for a fresh full-length conversion every time, regardless of offset.
+    if (currentPlay?.transcoded) {
       startSource(currentPlay, { transcode: true, startAt: 0 });
       return;
     }
-    currentAudio.currentTime = 0;
-    currentAudio.play().catch(() => {});
+    try { currentAudio.currentTime = 0; } catch {}
+    currentAudio.play().catch((err) => {
+      if (err?.name !== 'AbortError') handleFailure(currentPlay, currentPlay?.attempt, err);
+    });
     return;
   }
   if (gaplessEnabled() && handOffToPreloaded()) return;

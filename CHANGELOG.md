@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] — Lyrics motion (branch `arena/c48fbe7b-vault-v2`)
+
+### Added
+- **Lyrics animations** that follow the Motion setting: lyrics and search results enter with a short, capped stagger, the active line gets a gentle emphasis, and the panel/search view transition smoothly. Reduced motion uses brief fades only; motion off disables the animations. No animation loops.
+- **More reliable Repeat One** for converted audio: restarting always requests a fresh full-track stream, including when the conversion began at the start of the song.
+
+---
+
 ## [Unreleased] — Find lyrics online (branch `arena/7f8ca9e6-vault-v2`)
 
 ### Added
