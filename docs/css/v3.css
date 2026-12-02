@@ -217,6 +217,8 @@ body.queue-open .mini-player { right: min(396px, calc(92vw + 16px)); }
   padding: var(--space-md) var(--space-lg);
   max-height: min(44vh, 440px);
   overflow-y: auto;
+  /* The current line grows a little; never a sideways scrollbar for it. */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   position: relative;
   color: var(--text-secondary);
@@ -247,10 +249,12 @@ body.queue-open .mini-player { right: min(396px, calc(92vw + 16px)); }
   border-radius: var(--radius-sm);
   cursor: pointer;
   opacity: 0.72;
-  transition: color 150ms ease, opacity 150ms ease, transform 150ms ease;
+  transform-origin: left center;
+  transition: color var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out), background-color var(--dur-1) var(--ease-standard);
 }
 .lyrics-line:hover { color: var(--text-primary); background: var(--surface-hover); opacity: 1; }
-.lyrics-line.active { color: var(--text-primary); opacity: 1; transform: translateX(6px); }
+.lyrics-line.is-past { opacity: 0.42; }
+.lyrics-line.active { color: var(--text-primary); opacity: 1; transform: scale(1.045); }
 .lyrics-line:focus-visible { opacity: 1; }
 .lyrics-plain { font-size: 1rem; line-height: 1.65; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lyrics-plain p { margin: 0; }
@@ -1117,3 +1121,62 @@ html.has-artwork-ambience body { background-attachment: fixed; }
 .lyrics-search-foot { margin: 0; font-size: var(--text-xs); color: var(--text-tertiary); }
 .lyrics-search-foot a { color: var(--accent-text); }
 .lyrics-notice p { margin: 0; }
+
+/* ---------- Lyrics motion (components/lyrics.js) ---------------------------
+   Motion setting via html[data-motion]: "full" — lines rise in (staggered
+   outwards from the current line, capped at 12), the current line grows
+   with a soft spring, sung lines step back, results and notices slide in;
+   "reduced" — short fades only, nothing moves; "off" — none. The panel's
+   own open/close and the FLIP of the controls are Web Animations in
+   lyrics.js (they have to finish before [hidden] is set).
+   `backwards` fill only: after the entrance, the normal styles (.active's
+   scale) take over again. */
+@keyframes lyricRise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes lyricSoftIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes lyricFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html[data-motion="full"] .lyrics-line.active {
+  transition: color var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out), transform 480ms var(--ease-spring), background-color var(--dur-1) var(--ease-standard);
+}
+html[data-motion="full"] .lyrics-line:active:not(.active) { transform: scale(0.98); transition-duration: var(--dur-1); }
+
+html[data-motion="full"] .lyrics-lines.lyrics-animate > .lyrics-line,
+html[data-motion="full"] .lyrics-plain.lyrics-animate > p,
+html[data-motion="full"] .lyrics-results.lyrics-animate > li {
+  animation: lyricRise var(--dur-3) var(--ease-enter) backwards;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+html[data-motion="full"] .lyrics-enter.lyrics-animate,
+html[data-motion="full"] .lyrics-swap > .lyrics-notice {
+  animation: lyricSoftIn var(--dur-3) var(--ease-enter) backwards;
+}
+html[data-motion="full"] .lyrics-empty.lyrics-animate > * {
+  animation: lyricRise var(--dur-3) var(--ease-enter) backwards;
+}
+html[data-motion="full"] .lyrics-empty.lyrics-animate > :nth-child(2) { animation-delay: 50ms; }
+html[data-motion="full"] .lyrics-empty.lyrics-animate > :nth-child(3) { animation-delay: 100ms; }
+html[data-motion="full"] .lyrics-empty.lyrics-animate > :nth-child(n + 4) { animation-delay: 150ms; }
+html[data-motion="full"] .lyrics-badge.is-best { animation: lyricSoftIn var(--dur-3) var(--ease-spring) 200ms backwards; }
+
+/* Quick loads shouldn't flash a spinner: the dots fade in after a beat. */
+html:not([data-motion="off"]) .lyrics-loading-delayed { animation: lyricFade var(--dur-2) var(--ease-out) 180ms backwards; }
+
+html[data-motion="reduced"] .lyrics-lines.lyrics-animate,
+html[data-motion="reduced"] .lyrics-plain.lyrics-animate,
+html[data-motion="reduced"] .lyrics-results.lyrics-animate,
+html[data-motion="reduced"] .lyrics-enter.lyrics-animate,
+html[data-motion="reduced"] .lyrics-swap > .lyrics-notice {
+  animation: lyricFade var(--dur-1) var(--ease-out) backwards;
+}
+html[data-motion="reduced"] .lyrics-line.active { transform: none; }
+html[data-motion="off"] .lyrics-line { transition: none; }
+html[data-motion="off"] .lyrics-line.active { transform: none; }
