@@ -1228,6 +1228,9 @@ client hot paths → server hot paths), then the findings were removed or fixed:
 
 ## [Unreleased]
 
+### Fixed
+- **Lyrics auto-focus:** synced lyric changes now scroll to the active line instead of snapping the lyrics panel to the top.
+
 ### Added
 - **Icon system: emoji + dingbats → inline SVG.** Every UI glyph that was an
   emoji (🎬 ♫ 🔒 ✨ …) or a font-dependent dingbat (⌕ ≡ ◷ ∅ ⧉ ▲ ⛶ ↑ ✕ …) is now

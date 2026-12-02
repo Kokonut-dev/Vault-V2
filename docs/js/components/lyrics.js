@@ -185,9 +185,16 @@ function highlight(index, { instant = false } = {}) {
   });
   const node = nodes[index];
   if (node && isOpen() && container.scrollHeight > container.clientHeight) {
-    // Scroll the panel only — scrollIntoView also scrolled Now Playing.
-    const top = node.offsetTop - container.offsetTop - container.clientHeight / 2 + node.offsetHeight / 2;
-    container.scrollTo({ top: Math.max(0, top), behavior: instant || motionLevel() !== 'full' ? 'auto' : 'smooth' });
+    // Use viewport geometry, not offsetTop: the lyric's offset parent is not
+    // guaranteed to be the panel (and subtracting unrelated offsets clamps
+    // the target to zero, snapping the panel back to the top on each line).
+    // Include the current scroll position to convert the relative rect into
+    // the panel's scroll coordinate; scrollIntoView would move Now Playing.
+    const panel = container.getBoundingClientRect();
+    const line = node.getBoundingClientRect();
+    const top = container.scrollTop + line.top - panel.top - container.clientHeight / 2 + line.height / 2;
+    const max = Math.max(0, container.scrollHeight - container.clientHeight);
+    container.scrollTo({ top: Math.max(0, Math.min(max, top)), behavior: instant || motionLevel() !== 'full' ? 'auto' : 'smooth' });
   }
 }
 
