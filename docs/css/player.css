@@ -797,35 +797,7 @@
   color: var(--text-secondary);
 }
 
-/* ---------- Lyrics ---------- */
-.lyrics {
-  background: rgba(var(--glass-tint), calc(var(--glass-fill) + 0.02));
-  backdrop-filter: blur(calc(var(--glass-blur-effective) + 4px)) saturate(160%);
-  -webkit-backdrop-filter: blur(calc(var(--glass-blur-effective) + 4px)) saturate(160%);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
-  max-height: 300px;
-  overflow-y: auto;
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-  box-shadow: inset 0 1px 0 var(--glass-highlight-soft);
-}
-
-.lyrics-line {
-  padding: 4px 0;
-  transition: all var(--duration-fast) var(--ease-out);
-  border-radius: var(--radius-sm);
-}
-
-.lyrics-line.active {
-  color: var(--text-primary);
-  font-weight: 600;
-  background: rgba(var(--glass-tint), 0.08);
-  padding: 4px 8px;
-  margin: 0 -8px;
-}
+/* Lyrics (components/lyrics.js) — styles in v3.css. */
 
 /* Queue: the side panel (components/queuePanel.js) — styles in v3.css. */
 

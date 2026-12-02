@@ -80,14 +80,27 @@ async function extractAudioMetadata(filePath) {
     try {
       const raw = common.lyrics;
       if (Array.isArray(raw) && raw.length) {
-        lyrics = typeof raw[0] === 'string' ? raw[0] : (raw[0].text || raw[0].lyrics || null);
+        const first = raw[0];
+        lyrics = typeof first === 'string' ? first : (first.text || first.lyrics || null);
+        // Synced lyrics in the tags (ID3 SYLT) arrive as timestamped lines,
+        // often with no `text`: turn them into LRC.
+        if (!lyrics && Array.isArray(first?.syncText) && first.syncText.length) {
+          const stamp = (ms) => {
+            const total = Math.max(0, Number(ms) || 0) / 1000;
+            const m = Math.floor(total / 60);
+            return `${String(m).padStart(2, '0')}:${(total - m * 60).toFixed(2).padStart(5, '0')}`;
+          };
+          lyrics = first.syncText.map(l => `[${stamp(l.timestamp)}]${l.text || ''}`).join('\n');
+        }
       } else if (typeof raw === 'string') {
         lyrics = raw;
       }
       if (!lyrics && common.lyricsText) lyrics = common.lyricsText;
     } catch {}
 
-    // Sidecar .lrc next to the audio file (takes precedence — it is synced).
+    // Sidecar .lrc next to the audio file. (GET /api/media/lyrics reads
+    // Song.lrc / Song.txt live, so new files work without a rescan; this
+    // copy only marks the item as having lyrics.)
     let lyricsLrc = null;
     try {
       const base = filePath.slice(0, filePath.length - path.extname(filePath).length);

@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased] — Lyrics show up, and MusicBrainz finds your songs (branch `arena/0172d508-vault-v2`)
+
+### Fixed
+- **Lyrics files now work.** Put `Song.txt` (plain lyrics) or `Song.lrc` (synced lyrics) next to `Song.mp3` and they appear in Now Playing.
+  - Before, `.txt` files were never read. And no lyrics showed at all, not even from `.lrc` files or tags: the lyrics panel was always hidden and nothing could open it.
+  - **New Lyrics button** (microphone) in the Now Playing header shows or hides the panel, and Vault remembers your choice. Lyrics load for each new song while the panel is open.
+  - Synced lyrics highlight the current line and scroll with the song. Click a line to jump there, and use −0.5s / +0.5s if a file's timing is off. A `.txt` file with `[mm:ss]` timestamps counts as synced too.
+  - Files are read when you open the lyrics, so new or fixed files show up without a rescan. Name matching ignores upper and lower case (`song.TXT`). Text saved by Windows Notepad as "Unicode" (UTF-16), or in older Windows encodings, displays correctly.
+  - Better LRC support: lines with several timestamps (`[00:12.00][01:30.00]chorus`), `[offset:]`, `[mm:ss:xx]`, word timings, and synced lyrics stored in the file's tags (ID3 SYLT).
+  - A song without lyrics now says how to add them.
+  - Lyrics text is escaped. Before, HTML in a lyrics file or tag ran in the page.
+- **MusicBrainz in *Fix metadata* finds songs and no longer messes them up.**
+  - It searched for an *album* named after the song, so it rarely found anything. It now searches songs by title and artist, and shows artist · album · year for each match. Clear the title to search albums instead.
+  - Applying a match used to rename the song to its album's name, blank its description and genres, and save `poster.jpg` into the music folder, which then became the cover of every song in that folder. Now only the title, artist, album, year, track and disc change. The album cover (from the Cover Art Archive) is saved in Vault's own covers folder for that song and kept over rescans. If the archive has no cover, the song keeps its own.
+  - The dialog has Artist and Album fields, filled from the song's tags. File-name track numbers are dropped from the title ("02 Karma Police" → "Karma Police").
+  - Requests follow MusicBrainz's rules: a User-Agent with a contact address (vague ones get blocked), at most one request a second, and answers cached for a week.
+  - When MusicBrainz is switched off (the default, so nothing leaves your server unasked), the dialog says so. Admins get a **Turn on MusicBrainz** button there. Before, it only said "No matches found". Errors are explained in words ("MusicBrainz is busy", "could not be reached") instead of a blank "Provider errors:".
+  - *TV show* searches in the dialog now reach TMDB. Its "tv" type wasn't recognised.
+
 ## [Unreleased] — Settings and data survive typos and power cuts (branch `arena/df6405ad-vault-v2`)
 
 ### Fixed

@@ -16,7 +16,10 @@ const logger = require('../utils/logger');
 const { createJsonStore } = require('../utils/jsonStore');
 
 const cache = createJsonStore('agent-cache.json', {});
-const USER_AGENT = 'Vault/3.0 (self-hosted media server)';
+// MusicBrainz asks every app for "name/version ( contact )" and throttles or
+// blocks requests with a vague User-Agent — the old one had no contact.
+const VERSION = (() => { try { return require('../package.json').version; } catch { return '3'; } })();
+const USER_AGENT = `Vault/${VERSION} ( https://github.com/Kokonut-dev/Vault-V2 )`;
 
 function providerConfig(name) {
   const config = getConfig();
@@ -88,9 +91,12 @@ async function fetchJson(url, options = {}) {
 // ---------------------------------------------------------------------------
 // TMDB
 // ---------------------------------------------------------------------------
+// The Fix metadata dialog says `tv`; older callers said `show` / `series`.
+const TV_TYPES = new Set(['tv', 'show', 'series']);
+
 async function tmdbSearch(query, type = 'movie', year = null) {
   const cfg = providerConfig('tmdb');
-  const isTv = type === 'show' || type === 'series';
+  const isTv = TV_TYPES.has(type);
   const endpoint = isTv ? 'tv' : 'movie';
   const params = new URLSearchParams({ api_key: cfg.apiKey, query, include_adult: 'false' });
   if (year) params.set(isTv ? 'first_air_date_year' : 'year', String(year));
@@ -162,26 +168,155 @@ async function tmdbDetails(id, kind = 'movie') {
 
 // ---------------------------------------------------------------------------
 // MusicBrainz + Cover Art Archive
+//
+// - Songs are looked up as *recordings* (title + artist), which also gives
+//   the album, year, track number and the album's cover. Searching releases
+//   (albums) named after the song — what this used to do with the dialog's
+//   song title — rarely found anything.
+// - MusicBrainz allows one request per second per app; requests are queued.
+// - Answers are cached for a week (agent-cache.json).
 // ---------------------------------------------------------------------------
+const MB_BASE = 'https://musicbrainz.org/ws/2';
+const MB_GAP_MS = 1100;
+let mbQueue = Promise.resolve();
+let mbLast = 0;
+
+/** Run `fn` no sooner than MB_GAP_MS after the previous MusicBrainz call. */
+function mbThrottle(fn) {
+  const run = mbQueue.then(async () => {
+    const wait = mbLast + MB_GAP_MS - Date.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    mbLast = Date.now();
+    return fn();
+  });
+  mbQueue = run.catch(() => {});
+  return run;
+}
+
+async function mbFetch(pathAndQuery) {
+  const url = `${MB_BASE}${pathAndQuery}`;
+  const key = cacheKey('musicbrainz', url);
+  const hit = cacheGet(key, 24 * 7);
+  if (hit) return hit;
+  let data;
+  try {
+    data = await mbThrottle(() => fetchJson(url));
+  } catch (err) {
+    // Say what happened in words the dialog can show.
+    if (/^503\b/.test(err.message)) throw new Error('MusicBrainz is busy (rate limit) — try again in a moment');
+    if (/^(400|403)\b/.test(err.message)) throw new Error(`MusicBrainz refused the request (${err.message})`);
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') throw new Error('MusicBrainz did not answer in time');
+    // Undici reports DNS, refused and reset connections as "fetch failed".
+    if (err.message === 'fetch failed' || err.cause?.code) throw new Error(`MusicBrainz could not be reached — is this server online?${err.cause?.code ? ` (${err.cause.code})` : ''}`);
+    throw err;
+  }
+  cacheSet(key, data);
+  return data;
+}
+
+/** A value for a Lucene phrase: `"…"` with quotes and backslashes escaped. */
+function phrase(value) {
+  return `"${String(value).replace(/[\\"]/g, '\\$&')}"`;
+}
+
+/** Placeholder tags from the scanner aren't search terms. */
+function realTag(value) {
+  const text = String(value || '').trim();
+  return text && !/^unknown( artist| album)?$/i.test(text) ? text : '';
+}
+
+function creditName(credits) {
+  return (credits || []).map(c => `${c.name || c.artist?.name || ''}${c.joinphrase || ''}`).join('').trim() || null;
+}
+
+function coverUrl({ releaseGroupId, releaseId }, size = 500) {
+  // The release group (the album across all its editions) has art far more
+  // often than one particular pressing.
+  if (releaseGroupId) return `https://coverartarchive.org/release-group/${releaseGroupId}/front-${size}`;
+  if (releaseId) return `https://coverartarchive.org/release/${releaseId}/front-${size}`;
+  return null;
+}
+
+/** The release to take album/year/track from: an official album, earliest first. */
+function pickRelease(releases = []) {
+  const rank = (r) => {
+    const type = r['release-group']?.['primary-type'];
+    const secondary = r['release-group']?.['secondary-types'] || [];
+    let score = 0;
+    if (r.status === 'Official') score -= 4;
+    if (type === 'Album') score -= 3;
+    else if (type === 'EP') score -= 2;
+    else if (type === 'Single') score -= 1;
+    if (secondary.length) score += 3; // compilations, live, soundtracks…
+    return score;
+  };
+  return [...releases].sort((a, b) => rank(a) - rank(b) || String(a.date || '9999').localeCompare(String(b.date || '9999')))[0] || null;
+}
+
+async function musicbrainzSearchRecordings({ title, artist = '', album = '' }) {
+  const parts = [`recording:${phrase(title)}`];
+  if (realTag(artist)) parts.push(`artist:${phrase(artist)}`);
+  if (realTag(album)) parts.push(`release:${phrase(album)}`);
+  const data = await mbFetch(`/recording/?query=${encodeURIComponent(parts.join(' AND '))}&fmt=json&limit=10`);
+  return (data.recordings || []).map((r) => {
+    const release = pickRelease(r.releases);
+    const media = (release?.media || [])[0];
+    const track = (media?.track || [])[0];
+    const releaseGroupId = release?.['release-group']?.id || null;
+    return {
+      provider: 'musicbrainz',
+      kind: 'recording',
+      id: r.id,
+      title: r.title,
+      artist: creditName(r['artist-credit']),
+      album: release?.title || null,
+      year: (release?.date || r['first-release-date'] || '').slice(0, 4) || null,
+      track: track?.number && /^\d+$/.test(track.number) ? Number(track.number) : null,
+      disc: media?.position || null,
+      duration: r.length ? Math.round(r.length / 1000) : null,
+      releaseId: release?.id || null,
+      releaseGroupId,
+      poster: coverUrl({ releaseGroupId, releaseId: release?.id }),
+      thumb: coverUrl({ releaseGroupId, releaseId: release?.id }, 250),
+      score: r.score ?? null,
+      overview: '',
+    };
+  });
+}
+
+async function musicbrainzSearchReleases({ album, artist = '' }) {
+  const parts = [`release:${phrase(album)}`];
+  if (realTag(artist)) parts.push(`artist:${phrase(artist)}`);
+  const data = await mbFetch(`/release/?query=${encodeURIComponent(parts.join(' AND '))}&fmt=json&limit=8`);
+  return (data.releases || []).map((r) => {
+    const releaseGroupId = r['release-group']?.id || null;
+    return {
+      provider: 'musicbrainz',
+      kind: 'album',
+      id: r.id,
+      title: r.title,
+      album: r.title,
+      year: (r.date || '').slice(0, 4) || null,
+      artist: creditName(r['artist-credit']),
+      tracks: r['track-count'] || null,
+      releaseId: r.id,
+      releaseGroupId,
+      poster: coverUrl({ releaseGroupId, releaseId: r.id }),
+      thumb: coverUrl({ releaseGroupId, releaseId: r.id }, 250),
+      score: r.score ?? null,
+      overview: '',
+    };
+  });
+}
+
+/**
+ * `title` → songs (recordings); only `album` → albums. Artist and album
+ * narrow either search.
+ */
 async function musicbrainzSearch({ artist = '', album = '', title = '' }) {
-  const parts = [];
-  if (album) parts.push(`release:"${album}"`);
-  if (artist) parts.push(`artist:"${artist}"`);
-  if (!parts.length && title) parts.push(`recording:"${title}"`);
-  if (!parts.length) return [];
-  const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(parts.join(' AND '))}&fmt=json&limit=8`;
-  const data = await fetchJson(url);
-  return (data.releases || []).map(r => ({
-    provider: 'musicbrainz',
-    kind: 'album',
-    id: r.id,
-    title: r.title,
-    year: (r.date || '').slice(0, 4) || null,
-    artist: ((r['artist-credit'] || [])[0] || {}).name || null,
-    tracks: r['track-count'] || null,
-    poster: r.id ? `https://coverartarchive.org/release/${r.id}/front-500` : null,
-    overview: '',
-  }));
+  if (realTag(title)) return musicbrainzSearchRecordings({ title, artist, album });
+  if (realTag(album)) return musicbrainzSearchReleases({ album, artist });
+  return [];
 }
 
 // ---------------------------------------------------------------------------
@@ -252,27 +387,40 @@ function status() {
   };
 }
 
-async function searchMatches({ query, type = 'movie', year = null, artist = '', album = '' }) {
+/**
+ * Search the providers that fit `type`. Returns `{ results, errors, off }`:
+ * `errors` are `{ provider, message }` and `off` lists the providers that
+ * would have been asked but are switched off (or lack a key), so the dialog
+ * can say so instead of a bare "No matches found".
+ */
+async function searchMatches({ query = '', type = 'movie', year = null, artist = '', album = '' }) {
   const results = [];
   const errors = [];
+  const off = [];
 
-  if (isEnabled('tmdb') && (type === 'movie' || type === 'show' || type === 'series')) {
-    try {
-      results.push(...await tmdbSearch(query, type, year));
-    } catch (err) {
-      errors.push(`tmdb: ${err.message}`);
+  if (type === 'movie' || TV_TYPES.has(type)) {
+    if (!isEnabled('tmdb')) off.push('tmdb');
+    else if (query) {
+      try {
+        results.push(...await tmdbSearch(query, type, year));
+      } catch (err) {
+        errors.push({ provider: 'tmdb', message: err.message });
+      }
     }
   }
 
-  if (isEnabled('musicbrainz') && (type === 'music' || type === 'audiobook')) {
-    try {
-      results.push(...await musicbrainzSearch({ artist, album: album || query }));
-    } catch (err) {
-      errors.push(`musicbrainz: ${err.message}`);
+  if (type === 'music' || type === 'audiobook') {
+    if (!isEnabled('musicbrainz')) off.push('musicbrainz');
+    else {
+      try {
+        results.push(...await musicbrainzSearch({ title: query, artist, album }));
+      } catch (err) {
+        errors.push({ provider: 'musicbrainz', message: err.message });
+      }
     }
   }
 
-  return { results, errors };
+  return { results, errors, off };
 }
 
 /**
@@ -283,6 +431,7 @@ async function searchMatches({ query, type = 'movie', year = null, artist = '', 
  */
 async function applyMatch(item, match, options = {}) {
   const { downloadArtwork = true } = options;
+  if (match.provider === 'musicbrainz') return applyMusicMatch(item, match, { downloadArtwork });
   let details = match;
 
   if (match.provider === 'tmdb' && !match.cast) {
@@ -332,6 +481,66 @@ async function applyMatch(item, match, options = {}) {
   if (details.runtime && !item.duration) patch.duration = details.runtime * 60;
 
   return { patch, details };
+}
+
+/** `.png` / `.webp` / `.jpg` from the first bytes of an image. */
+function imageExtension(buffer) {
+  if (buffer.length > 8 && buffer[0] === 0x89 && buffer.toString('latin1', 1, 4) === 'PNG') return '.png';
+  if (buffer.length > 12 && buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP') return '.webp';
+  return '.jpg';
+}
+
+/**
+ * A MusicBrainz song or album picked in Fix metadata.
+ *
+ * Only music fields change: title (songs only), artist, album, year, track
+ * and disc. Before, the movie path ran: the song was renamed to the *album*
+ * title and its description, genres and rating were blanked.
+ *
+ * The cover is saved in Vault's own covers folder for this item. The movie
+ * path wrote `poster.jpg` into the music folder, which the scanner then gave
+ * to every song in that folder — and in the folder above it.
+ */
+async function applyMusicMatch(item, match, { downloadArtwork }) {
+  const patch = {
+    metadataSource: 'musicbrainz',
+    metadataSourceId: match.id || null,
+    metadataMatchedAt: new Date().toISOString(),
+  };
+  const set = (key, value) => {
+    if (value !== undefined && value !== null && value !== '') patch[key] = value;
+  };
+  if (match.kind === 'recording') {
+    set('title', match.title);
+    set('track', Number.isInteger(match.track) && match.track > 0 ? match.track : null);
+    set('disc', Number.isInteger(match.disc) && match.disc > 0 ? match.disc : null);
+  }
+  set('artist', match.artist);
+  set('album', match.album || (match.kind === 'album' ? match.title : null));
+  const year = parseInt(match.year, 10);
+  if (year > 0) patch.year = year;
+
+  let coverSaved = false;
+  if (downloadArtwork && match.poster) {
+    try {
+      const buffer = await downloadImage(match.poster);
+      const dir = require('../utils/paths').cacheDir('covers');
+      await fs.ensureDir(dir);
+      // `cover-` marks it as a chosen cover for the scanner (kept over rescans).
+      const file = path.join(dir, `cover-mb-${item.id}-${Date.now()}${imageExtension(buffer)}`);
+      await fs.writeFile(file, buffer);
+      // An earlier MusicBrainz cover for this item is replaced, not piled up.
+      const previous = item.coverArtPath && path.basename(item.coverArtPath).startsWith(`cover-mb-${item.id}-`) ? item.coverArtPath : null;
+      if (previous && path.dirname(path.resolve(previous)) === path.resolve(dir)) await fs.remove(previous).catch(() => {});
+      patch.coverArtPath = file;
+      coverSaved = true;
+    } catch (err) {
+      // Many releases have no art in the Cover Art Archive (404): keep the
+      // item's own cover and say so.
+      logger.warn(`[Agent] no cover from MusicBrainz for ${item.id}: ${err.message}`);
+    }
+  }
+  return { patch, details: match, coverSaved };
 }
 
 async function flush() {

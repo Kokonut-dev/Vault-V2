@@ -234,6 +234,7 @@
       <button class="btn btn-icon" id="now-playing-close" aria-label="Close now playing" data-icon="x" data-icon-size="18"></button>
       <div style="font-weight:600;">Now Playing</div>
       <span style="display:inline-flex; gap:8px;">
+      <button class="btn btn-icon" id="now-playing-lyrics" aria-label="Lyrics" title="Lyrics" aria-pressed="false" aria-controls="lyrics-container" data-icon="lyrics" data-icon-size="18"></button>
       <button class="btn btn-icon" id="now-playing-download" aria-label="Download current track" title="Download current track (works over remote access)" data-icon="download" data-icon-size="18"></button>
       <button class="btn btn-icon eq-toggle-btn" id="now-playing-eq" aria-label="Equaliser" title="Equaliser" data-icon="sliders" data-icon-size="18"></button>
       <button class="btn btn-icon" id="now-playing-queue" aria-label="Queue" title="Queue (Q)" aria-expanded="false" data-queue-toggle data-icon="queue" data-icon-size="18"></button>
@@ -266,7 +267,7 @@
           <button class="btn btn-icon" id="np-next" aria-label="Next track" data-icon="skip-forward" data-icon-size="20"></button>
           <button class="btn btn-icon" id="np-repeat" aria-label="Repeat" title="Repeat" data-icon="repeat" data-icon-size="18"></button>
         </div>
-        <div id="lyrics-container" class="lyrics" style="display:none;"></div>
+        <div id="lyrics-container" class="lyrics" role="region" aria-label="Lyrics" hidden></div>
       </div>
     </div>
   </div>
