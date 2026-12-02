@@ -174,26 +174,15 @@ router.get('/trickplay/:id/:sheet', (req, res) => {
   pipeFile(file, res);
 });
 
-// Lyrics (sidecar .lrc / embedded), served for the Now Playing view.
+// Lyrics for Now Playing: a sidecar Song.lrc / Song.txt next to the audio
+// file (read fresh, so files added later work without a rescan), else the
+// lyrics in the file's tags. See services/lyrics.js.
 router.get('/lyrics/:id', (req, res) => {
   const item = libraryService.getById(req.params.id);
   if (!item) return res.status(404).json({ error: 'Item not found' });
-  if (!item.lyricsPath || !fs.existsSync(item.lyricsPath)) {
-    return res.json({ id: item.id, synced: false, lyrics: null, lines: [] });
-  }
-  const raw = fs.readFileSync(item.lyricsPath, 'utf8');
-  const lines = raw.split(/\r?\n/).map(line => {
-    const timestamp = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\]/);
-    if (!timestamp) return null;
-    const seconds = Number(timestamp[1]) * 60 + Number(timestamp[2]);
-    return { time: seconds, text: line.replace(/^\[\d+:\d+(?:\.\d+)?\]/, '').trim() };
-  }).filter(l => l && l.text);
-  res.json({
-    id: item.id,
-    synced: !!item.lyricsSynced && lines.length > 0,
-    lyrics: lines.length ? null : raw,
-    lines,
-  });
+  const { synced, lines, lyrics, source } = require('../services/lyrics').lyricsFor(item);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ id: item.id, synced, lyrics, lines, source });
 });
 
 // Chapters for the player timeline.

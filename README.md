@@ -185,7 +185,8 @@ The app itself (`docs/`) has **no build step and no npm dependencies**: it's pla
 
 All off until you configure them, all in **Settings**:
 
-- **Metadata:** TMDB (needs your own free API key), MusicBrainz, and local `.nfo` files.
+- **Metadata:** TMDB (needs your own free API key), MusicBrainz (switch it on under Server → Metadata agents, or from the *Fix metadata* dialog), and local `.nfo` files.
+- **Lyrics:** put `Song.lrc` (synced) or `Song.txt` (plain) next to `Song.mp3`, or keep lyrics in the file's tags. Open them with the microphone button in Now Playing.
 - **Notifications and scrobbling:** webhook, ntfy, Discord, Telegram; Last.fm and ListenBrainz.
 - **Google Drive import:** public links need nothing; private files need an API key or OAuth client ID.
 - **Live TV:** your own M3U/IPTV lists, HDHomeRun tuners and XMLTV guides.

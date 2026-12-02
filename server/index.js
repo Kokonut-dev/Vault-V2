@@ -217,14 +217,14 @@ agentRouter.post('/apply/:id', profileAccess.blockRestricted, async (req, res) =
   const item = libraryService.getById(req.params.id);
   if (!item) return res.status(404).json({ error: 'Item not found' });
   try {
-    const { patch, details } = await agentService.applyMatch(item, req.body?.match || {}, {
+    const { patch, details, coverSaved } = await agentService.applyMatch(item, req.body?.match || {}, {
       downloadArtwork: req.body?.downloadArtwork !== false,
     });
     // A match the user picked is a hand choice too: keep it over rescans
     // (otherwise touching the file put the file-name title back).
     const updated = libraryService.updateItem(item.id, patch, { manual: true });
     events.broadcast('library:changed', { reason: 'metadata', id: item.id, title: updated.title });
-    res.json({ item: updated, match: details });
+    res.json({ item: updated, match: details, coverSaved: coverSaved ?? null });
   } catch (err) {
     logger.warn(`[Agent] apply failed: ${err.message}`);
     res.status(502).json({ error: `Metadata provider failed: ${err.message}` });
