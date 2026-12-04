@@ -67,9 +67,12 @@ export function renderUpload(container) {
             <button type="button" class="btn btn-secondary btn-sm" id="pick-files">${icon('plus', { size: 14 })}<span>Choose files</span></button>
             <button type="button" class="btn btn-secondary btn-sm" id="pick-folder">${icon('folder', { size: 14 })}<span>Choose folder</span></button>
           </div>
-          <input type="file" id="file-input" multiple style="display:none;">
-          <input type="file" id="folder-input" webkitdirectory directory multiple style="display:none;">
         </div>
+        <!-- Kept outside #drop-zone: input.click() dispatches a click that
+             bubbles, and the drop zone's own click handler would then open
+             the plain file picker on top of the folder picker. -->
+        <input type="file" id="file-input" multiple hidden>
+        <input type="file" id="folder-input" webkitdirectory directory multiple hidden>
 
         <div id="file-list" style="margin-top:16px;"></div>
         <div id="folder-review" style="margin-top:16px;" hidden></div>
@@ -189,7 +192,7 @@ export function renderUpload(container) {
 
   // --- Picking -------------------------------------------------------------
   dropZone.addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, input')) return;
     fileInput.click();
   });
   dropZone.addEventListener('keydown', (e) => {
@@ -199,7 +202,14 @@ export function renderUpload(container) {
     }
   });
   container.querySelector('#pick-files').addEventListener('click', () => fileInput.click());
-  container.querySelector('#pick-folder').addEventListener('click', () => folderInput.click());
+  container.querySelector('#pick-folder').addEventListener('click', () => {
+    // Safari on iPhone/iPad has no folder picker; it would quietly show the
+    // plain file picker instead. Say so rather than look broken.
+    if (!('webkitdirectory' in folderInput)) {
+      toast.info('This browser can’t pick folders. Choose the files instead, or drag the folder onto the box.');
+    }
+    folderInput.click();
+  });
 
   dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
