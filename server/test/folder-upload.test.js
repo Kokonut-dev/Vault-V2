@@ -274,6 +274,31 @@ test('Upload page: pick a folder → review → queue uploads it, skipping what 
     renderUpload(host);
     host.querySelector('.upload-type-card[data-type="auto"]').click();
 
+    // Each button opens exactly its own picker. The hidden inputs used to sit
+    // inside the drop zone, so the input's click bubbled up and the drop
+    // zone opened the plain file picker on top of the folder picker —
+    // folders couldn't be selected.
+    const opened = [];
+    const inputProto = window.HTMLInputElement.prototype;
+    const realClick = inputProto.click;
+    inputProto.click = function click() {
+      if (this.type === 'file') opened.push(this.id);
+      return realClick.call(this);
+    };
+    try {
+      host.querySelector('#pick-folder').click();
+      assert.deepEqual(opened, ['folder-input'], '"Choose folder" opens only the folder picker');
+      opened.length = 0;
+      host.querySelector('#pick-files').click();
+      assert.deepEqual(opened, ['file-input'], '"Choose files" opens the file picker once');
+      opened.length = 0;
+      host.querySelector('#drop-zone').click();
+      assert.deepEqual(opened, ['file-input'], 'clicking the drop zone still opens the file picker');
+    } finally {
+      inputProto.click = realClick;
+    }
+    assert.ok(host.querySelector('#folder-input').hasAttribute('webkitdirectory'));
+
     // "Choose folder": files carry webkitRelativePath.
     const picked = [
       ['Mixtape/01 Intro.mp3', 'aa'],

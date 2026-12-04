@@ -33,7 +33,7 @@
 // v24: optimisation sweep (module preloads, pinned module URLs, slimmer
 // Fraunces, delight.js tap animations).
 // v25: Favourites merged into Liked Songs, new Liked cover, queue panel.
-const CACHE_NAME = 'vault-v2-shell-v31';
+const CACHE_NAME = 'vault-v2-shell-v32';
 // Media the user saved with "Download for offline" (docs/js/app-extras.js).
 const OFFLINE_CACHE = 'vault-offline';
 const BASE_PATH = '/Vault-V2';
