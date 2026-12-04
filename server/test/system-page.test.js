@@ -37,10 +37,11 @@ const GB = 1024 ** 3;
 
 const healthReport = (over = {}) => ({
   generatedAt: new Date().toISOString(),
-  totals: { items: 1234, missing: 2, duplicates: 1, missingArtwork: 0, unplayable: 0, trash: 3, orphanSidecars: 0 },
+  totals: { items: 1234, missing: 2, duplicates: 1, missingArtwork: 0, incompleteMetadata: 1, unplayable: 0, trash: 3, orphanSidecars: 0 },
   missing: [{ id: 'a', title: 'Gone Movie', path: '/media/movies/gone.mkv' }, { id: 'b', title: 'Lost Song', path: '/media/music/lost.mp3' }],
   duplicates: [{ title: 'Twice', size: 1000, items: [{ id: 'c' }, { id: 'd' }], likelyDuplicate: true }],
   missingArtwork: [],
+  incompleteMetadata: [{ id: 'song', title: 'Unknown Artist Song', missingFields: ['artist', 'album'] }],
   unplayable: [],
   unknownCodecs: [],
   orphanSidecars: [],
@@ -132,6 +133,8 @@ test('health cards show the real report, and Cancel cancels', async () => {
     assert.ok(host.querySelector('[data-check="Artwork"]').classList.contains('ok'));
     // Tab icons sit next to their labels (label wrapped for the flex layout).
     assert.equal(host.querySelector('[data-tab="health"] span').textContent, 'Health');
+    assert.match(host.querySelector('[data-check="Metadata"]').textContent, /missing key tags/);
+    assert.match(host.querySelector('[data-check="Metadata"]').textContent, /artist, album/);
 
     // Cancel must not prune (confirmDialog resolves an object, which used to
     // be treated as "yes").
