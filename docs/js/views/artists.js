@@ -283,7 +283,8 @@ export async function renderArtist(container, name) {
         // Clicking a track plays on through the rest of the artist's music.
         row.addEventListener('click', () => play(queue, track));
         row.addEventListener('keydown', (e) => {
-          if (e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
+          // Enter only: Space is reserved for play buttons (keyboard.js).
+          if (e.target !== row || e.key !== 'Enter') return;
           e.preventDefault();
           play(queue, track);
         });

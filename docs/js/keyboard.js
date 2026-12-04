@@ -20,7 +20,27 @@
  *      (Fixed: the check matched the always-present `.video-player` node inside
  *      the hidden video modal, so `s`, `n`, `c`, `f`, `m`… hijacked keystrokes
  *      on every page even with nothing playing.)
+ *
+ * Space never activates anything except a play button (see `guardSpace`).
+ * A mouse click leaves focus on whatever was clicked — a card, a tab, Next,
+ * a checkbox — and Space used to "click" it again instead of pausing. Now
+ * Space on any focused control other than a play button does nothing to that
+ * control and toggles play/pause when a player is open. Text fields still
+ * type spaces, and Enter still activates everything for keyboard users.
  */
+
+// The only controls Space may activate. Space on these keeps its native
+// "press the button" behaviour (which plays/pauses or starts that item).
+// New play buttons can opt in with `data-play-control`.
+export const PLAY_CONTROLS = [
+  '[data-play-control]',
+  // player transport
+  '#video-play', '#mini-play', '#np-play',
+  // play buttons on cards, rows and pages
+  '.media-card-play', '.media-list-play', '.track-play', '.genre-play',
+  '[data-album-play]', '[data-hero-play]', '[data-play-all]', '[data-ep-play]', '.btn[data-play]',
+  '#play-btn', '#play-all', '#play-pl', '#artist-play', '#ab-play', '#liked-play', '#room-play',
+].join(', ');
 
 const TEXT_ENTRY_TYPES = new Set([
   'text', 'search', 'url', 'tel', 'email', 'password', 'number',
@@ -60,6 +80,11 @@ export class KeyboardManager {
   }
 
   init() {
+    // Capture phase, so the Space rule runs before any element's own handler
+    // and its preventDefault() reaches the browser's button/checkbox default.
+    const guard = this.guardSpace.bind(this);
+    document.addEventListener('keydown', guard, true);
+    document.addEventListener('keyup', guard, true); // some browsers click on keyup
     document.addEventListener('keydown', this.handleKeyDown.bind(this));
   }
 
@@ -78,17 +103,50 @@ export class KeyboardManager {
     return keys;
   }
 
-  /** True when the element consumes plain characters (alt text fields). */
-  isTyping(el = document.activeElement) {
+  /** True when the element is a field you type text into. */
+  isTextEntry(el) {
     if (!el) return false;
     if (el.isContentEditable) return true;
     const tag = tagName(el);
-    if (tag === 'textarea' || tag === 'select') return true;
+    if (tag === 'textarea') return true;
     if (tag === 'input') {
       const type = (attr(el, 'type') || 'text').toLowerCase();
       return TEXT_ENTRY_TYPES.has(type);
     }
     return TEXT_ROLES.has(attr(el, 'role'));
+  }
+
+  /** True when the element consumes plain characters (alt text fields). */
+  isTyping(el = document.activeElement) {
+    if (!el) return false;
+    return tagName(el) === 'select' || this.isTextEntry(el);
+  }
+
+  /** True for a play button (or something inside one). */
+  isPlayControl(el) {
+    if (!el) return false;
+    if (typeof el.closest === 'function') return !!el.closest(PLAY_CONTROLS);
+    return typeof el.matches === 'function' && el.matches(PLAY_CONTROLS);
+  }
+
+  /**
+   * Space on a focused control that isn't a play button: block the control's
+   * own reaction (button/link/checkbox/tab/select/card/row) and, when a player
+   * is open, toggle play/pause instead. Nothing focused, a text field, or a
+   * play button → left alone (the normal handling below runs).
+   */
+  guardSpace(e) {
+    if (!this.enabled) return;
+    if (e.key !== ' ' && e.code !== 'Space') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // Alt/Cmd+Space = search
+    const el = e.target;
+    const tag = tagName(el);
+    if (!tag || tag === 'body' || tag === 'html') return;
+    if (this.isTextEntry(el) || this.isPlayControl(el)) return;
+    e.preventDefault();
+    if (e.type === 'keydown' && !e.repeat && this.hasActivePlayer()) {
+      window.dispatchEvent(new CustomEvent('vault:player-action', { detail: { action: 'playPause' } }));
+    }
   }
 
   /**

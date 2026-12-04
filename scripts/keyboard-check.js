@@ -11,6 +11,9 @@
  *   2. The player-active probe matched the always-present `.video-player` node
  *      inside the hidden video modal, so `s`, `n`, `c`, `f`, `m`, digits… stole
  *      keystrokes on every page with nothing playing.
+ *   3. Space "clicked" whatever had focus (the card, tab, checkbox or button
+ *      last clicked with the mouse). Now only play buttons react to Space;
+ *      everywhere else it is play/pause (or nothing), and Enter still works.
  *
  * The module under test is ES, this script is CommonJS — it is pulled in with a
  * dynamic import() and driven through a minimal DOM stand-in, so the suite runs
@@ -48,11 +51,14 @@ class El {
   get innerHTML() { return this._html || ''; }
   set className(name) { this._className = name; }
   get className() { return this._className || ''; }
-  appendChild(child) { this.children.push(child); return child; }
-  insertBefore(child) { this.children.push(child); return child; }
+  appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
+  insertBefore(child) { this.children.push(child); child.parentNode = this; return child; }
   removeChild(child) { this.children = this.children.filter((c) => c !== child); }
   replaceChildren(...nodes) { this.children = nodes; }
-  closest() { return null; }
+  closest(sel) {
+    for (let el = this; el; el = el.parentNode) if (el.matches?.(sel)) return el;
+    return null;
+  }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   removeEventListener(type, fn) {
     this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn);
@@ -83,13 +89,18 @@ class El {
     for (const fn of this.listeners.keydown || []) fn(ev);
     return prevented;
   }
-  /** supports compounds: "#video-modal.active" / ".mini-player.active" */
+  /** compounds of tag, #id, .class and [attr]: "#video-modal.active", ".btn[data-play]" */
   matches(sel) {
-    return sel.split(',').some((raw) =>
-      (raw.trim().match(/[.#][^.#]+/g) || []).every((p) =>
-        p[0] === '#' ? this.id === p.slice(1) : this.classList.contains(p.slice(1))
-      )
-    );
+    return sel.split(',').some((raw) => {
+      const parts = raw.trim().match(/^[a-z]+|[.#][\w-]+|\[[\w-]+\]/gi) || [];
+      if (!parts.length || parts.join('') !== raw.trim()) return false;
+      return parts.every((p) => {
+        if (p[0] === '#') return this.id === p.slice(1);
+        if (p[0] === '.') return this.classList.contains(p.slice(1));
+        if (p[0] === '[') return this.hasAttribute(p.slice(1, -1));
+        return this.tagName === p.toUpperCase();
+      });
+    });
   }
 }
 
@@ -109,14 +120,14 @@ class FakeDocument extends El {
   querySelectorAll() { return []; }
   createElement(tag) { return new El(tag); }
   createDocumentFragment() { return new El('fragment'); }
-  dispatch({ key, code = '', target, shiftKey = false, altKey = false, metaKey = false, ctrlKey = false }) {
+  dispatch({ type = 'keydown', key, code = '', target, shiftKey = false, altKey = false, metaKey = false, ctrlKey = false, repeat = false }) {
     let prevented = false;
     const ev = {
-      key, code, shiftKey, altKey, metaKey, ctrlKey, target,
+      type, key, code, shiftKey, altKey, metaKey, ctrlKey, repeat, target,
       get defaultPrevented() { return prevented; },
       preventDefault() { prevented = true; },
     };
-    for (const fn of this.listeners.keydown) fn(ev);
+    for (const fn of this.listeners[type] || []) fn(ev);
     return prevented;
   }
 }
@@ -191,9 +202,10 @@ function assert(condition, message) {
     ['search palette', input('search-input', 'search')],
   ]) {
     test(`space types into ${label}`, () => {
-      const doc = setup({ focused: el });
+      const doc = setup({ visible: [HIDDEN_PLAYER, MINI_PLAYER], focused: el });
       const prevented = doc.dispatch({ key: ' ', code: 'Space', target: el });
       assert(prevented === false, 'keydown was preventDefault()-ed — the field never receives the space');
+      assert(doc.dispatch({ type: 'keyup', key: ' ', code: 'Space', target: el }) === false, 'keyup was preventDefault()-ed');
       assert(!fired('vault:player-action'), 'a player action fired while typing');
     });
   }
@@ -285,6 +297,79 @@ function assert(condition, message) {
     assert(fired('vault:player-action', { action: 'seekForward' }), 'arrows stopped seeking the progress bar');
   });
 
+  console.log('[keyboard-check] Space only activates play buttons');
+
+  const playButton = (cls = '', attrs = {}, id = '') => new El('button', { class: cls, ...attrs }, id);
+  const NON_PLAY = [
+    ['the mini player Next button', () => new El('button', { class: 'btn btn-icon' }, 'mini-next')],
+    ['a settings tab', () => new El('button', { class: 'settings-tab', role: 'tab' })],
+    ['a checkbox', () => input('opt-autoplay', 'checkbox')],
+    ['a link', () => new El('a', { href: '#/music' })],
+    ['a <summary>', () => new El('summary')],
+    ['a <select>', () => new El('select', {}, 'sort-select')],
+    ['a focused media card', () => new El('div', { class: 'media-card', role: 'button', tabindex: '0' })],
+    ['a queue row (data-play, but a row)', () => new El('button', { class: 'queue-item-main', 'data-play': '2' })],
+    ['a Shuffle button', () => new El('button', { class: 'btn btn-secondary btn-sm', 'data-album-shuffle': '' })],
+  ];
+
+  for (const [label, make] of NON_PLAY) {
+    test(`Space on ${label} pauses instead of activating it`, () => {
+      const el = make();
+      const doc = setup({ visible: [HIDDEN_PLAYER, MINI_PLAYER], focused: el });
+      assert(doc.dispatch({ key: ' ', code: 'Space', target: el }) === true, 'keydown not preventDefault()-ed — the control still activates');
+      assert(doc.dispatch({ type: 'keyup', key: ' ', code: 'Space', target: el }) === true, 'keyup not preventDefault()-ed (keyup-clicking browsers)');
+      const toggles = events.filter((ev) => ev.type === 'vault:player-action' && ev.detail?.action === 'playPause').length;
+      assert(toggles === 1, `expected one play/pause, got ${toggles}`);
+    });
+  }
+
+  test('with nothing playing, Space on a non-play control does nothing at all', () => {
+    const el = new El('button', { class: 'btn' }, 'cancel-upload');
+    const doc = setup({ focused: el });
+    assert(doc.dispatch({ key: ' ', code: 'Space', target: el }) === true, 'the button still activates');
+    assert(!fired('vault:player-action'), 'play/pause fired with no player on screen');
+  });
+
+  test('holding Space does not toggle over and over', () => {
+    const el = new El('button', { class: 'btn' }, 'mini-next');
+    const doc = setup({ visible: [HIDDEN_PLAYER, MINI_PLAYER], focused: el });
+    doc.dispatch({ key: ' ', code: 'Space', target: el });
+    doc.dispatch({ key: ' ', code: 'Space', target: el, repeat: true });
+    doc.dispatch({ key: ' ', code: 'Space', target: el, repeat: true });
+    const toggles = events.filter((ev) => ev.type === 'vault:player-action').length;
+    assert(toggles === 1, `auto-repeat toggled ${toggles} times`);
+  });
+
+  for (const [label, make] of [
+    ['the card play button', () => playButton('media-card-play')],
+    ['the list-row play button', () => playButton('media-list-play')],
+    ['an album Play button', () => playButton('btn btn-primary btn-sm', { 'data-album-play': '' })],
+    ['the home hero Play button', () => playButton('btn btn-primary btn-lg', { 'data-hero-play': '' })],
+    ['an episode play button', () => playButton('btn btn-icon', { 'data-play': '' })],
+    ['the video play button', () => playButton('video-control-btn primary', {}, 'video-play')],
+    ['the mini player play button', () => playButton('btn btn-icon', {}, 'mini-play')],
+    ['Play All', () => playButton('btn btn-primary btn-sm', {}, 'play-all')],
+    ['a button that opted in with data-play-control', () => playButton('btn', { 'data-play-control': '' })],
+  ]) {
+    test(`Space still presses ${label}`, () => {
+      const el = make();
+      const doc = setup({ visible: [HIDDEN_PLAYER, MINI_PLAYER], focused: el });
+      assert(doc.dispatch({ key: ' ', code: 'Space', target: el }) === false, 'Space was blocked on a play button');
+      assert(doc.dispatch({ type: 'keyup', key: ' ', code: 'Space', target: el }) === false, 'keyup was blocked on a play button');
+      assert(!fired('vault:player-action'), 'the global play/pause also fired (double toggle)');
+    });
+  }
+
+  test('Enter still activates any focused control', () => {
+    for (const [, make] of NON_PLAY) {
+      const el = make();
+      if (el.tagName === 'SELECT' || el.tagName === 'DIV') continue; // their own handlers / native
+      const doc = setup({ visible: [HIDDEN_PLAYER, MINI_PLAYER], focused: el });
+      assert(doc.dispatch({ key: 'Enter', code: 'Enter', target: el }) === false, `Enter was blocked on ${el.tagName.toLowerCase()}`);
+    }
+    assert(!fired('vault:player-action'), 'Enter fired a player action');
+  });
+
   console.log('[keyboard-check] other global keys');
 
   test('Alt/Option+Space opens search from inside a text field', () => {
@@ -329,11 +414,13 @@ function assert(condition, message) {
   const { renderMediaList } = await import(moduleUrl('components', 'mediaList.js'));
   const ITEM = { id: 'm1', type: 'movie', title: 'Blade Runner', year: 1982 };
 
-  test('a card handles Space when the card itself is focused', () => {
+  test('a focused card opens with Enter, not Space', () => {
     let opened = 0;
     const card = createMediaCard(ITEM, { onClick: () => opened++ });
-    assert(card.keydown(' ', card) === true, 'card did not handle its own Space');
+    assert(card.keydown('Enter', card) === true, 'card did not handle its own Enter');
     assert(opened === 1, 'onClick was not called');
+    card.keydown(' ', card);
+    assert(opened === 1, 'Space opened the card');
   });
 
   test('Space bubbled from the card play button is not swallowed by the card', () => {
@@ -345,7 +432,7 @@ function assert(condition, message) {
     assert(card.keydown('Enter', playButton) === false, 'Enter on the button was swallowed too');
   });
 
-  test('a list row activates itself, but not its nested play button', () => {
+  test('a list row activates itself with Enter, but not with Space or from its play button', () => {
     const container = new El('div');
     let clicked = 0;
     renderMediaList(container, [ITEM], { onClick: () => clicked++ });
@@ -361,8 +448,10 @@ function assert(condition, message) {
     const row = find(container, (el) => el.className === 'media-list-item');
     assert(row, 'row was not rendered');
 
-    assert(row.keydown(' ', row) === true, 'row did not handle its own Space');
+    assert(row.keydown('Enter', row) === true, 'row did not handle its own Enter');
     assert(clicked === 1, 'row onClick was not called');
+    row.keydown(' ', row);
+    assert(clicked === 1, 'Space activated the row');
 
     assert(row.keydown(' ', new El('button')) === false, 'row swallowed the play button Space');
     assert(clicked === 1, 'row opened instead of playing');

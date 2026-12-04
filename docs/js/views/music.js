@@ -300,9 +300,10 @@ export function renderMusic(container) {
     });
     el.addEventListener('keydown', (e) => {
       // Only when the card/row itself has focus, so Enter/Space on the nested
-      // Play button doesn't also open the album.
+      // Play button doesn't also open the album. Enter only: Space is
+      // reserved for play buttons (keyboard.js).
       if (e.target !== el) return;
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter') {
         e.preventDefault();
         open();
       }
