@@ -230,7 +230,7 @@ function assert(condition, message) {
     assert(btn.getAttribute('aria-label') === 'Play First Light', `aria-label: ${btn.getAttribute('aria-label')}`);
     // The card is a focusable, named group (not role=button): it contains a
     // real Play <button>, and nesting interactive roles is invalid (axe
-    // nested-interactive / WCAG 4.1.2). Enter/Space behaviour is tested below.
+    // nested-interactive / WCAG 4.1.2). Enter behaviour is tested below.
     assert(firstLight.getAttribute('role') === 'group' && firstLight.getAttribute('tabindex') === '0',
       'album card is not a focusable group');
     assert(firstLight.getAttribute('aria-label'), 'album card has no accessible name');
@@ -245,13 +245,15 @@ function assert(condition, message) {
     assert(played()[0].detail.queue.length === 3, `queue should be the 3 album tracks, got ${played()[0].detail.queue.length}`);
   });
 
-  await test('Enter/Space on the focused card opens the album', () => {
-    for (const key of ['Enter', ' ']) {
-      events.length = 0;
-      firstLight.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
-      assert(played().length === 0, `${key} on the card started playback`);
-      assert(opened().length === 1, `${key} on the card produced ${opened().length} open events`);
-    }
+  await test('Enter on the focused card opens the album; Space does not', () => {
+    events.length = 0;
+    firstLight.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assert(played().length === 0, 'Enter on the card started playback');
+    assert(opened().length === 1, `Enter on the card produced ${opened().length} open events`);
+    // Space is reserved for play buttons (keyboard.js guardSpace).
+    events.length = 0;
+    firstLight.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    assert(opened().length === 0 && played().length === 0, 'Space on the card opened or played it');
   });
 
   await test('Space on the card play button plays, and does not also open', () => {

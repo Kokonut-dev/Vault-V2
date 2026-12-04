@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Space is for play buttons (branch `arena/fc4a9e17-vault-v2`)
+
+### Changed
+- **Space no longer “clicks” whatever has focus.** After clicking something with the mouse, focus stays on it, so Space used to press that card, row, tab, checkbox, Next button or dialog button again. Now Space only presses **play buttons**: the play button on cards and list rows, Play / Play all / Play album, episode play buttons, the home Play/Resume button, and the play/pause buttons in the mini player, Now Playing and the video player.
+  - Anywhere else, Space toggles play/pause when something is playing, and does nothing when nothing is.
+  - Text fields still type spaces, and **Enter** still activates every control, so keyboard navigation keeps working.
+  - Cards, list rows, artist track rows, the upload drop zone and the sign-in grid now respond to Enter only.
+  - New play buttons can opt in with `data-play-control`.
+
+---
+
 ## [Unreleased] — Folder upload picker (branch `arena/a3d42d8c-vault-v2`)
 
 ### Fixed

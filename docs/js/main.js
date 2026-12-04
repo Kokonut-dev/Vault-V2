@@ -276,7 +276,8 @@ function initGrid() {
     sq.setAttribute('tabindex', '0');
     sq.addEventListener('click', () => toggleSquare(i));
     sq.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      // Enter only: Space is reserved for play buttons (keyboard.js).
+      if (e.key === 'Enter') {
         e.preventDefault();
         toggleSquare(i);
       }

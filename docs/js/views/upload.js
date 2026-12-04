@@ -196,7 +196,8 @@ export function renderUpload(container) {
     fileInput.click();
   });
   dropZone.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target === dropZone) {
+    // Enter only: Space is reserved for play buttons (keyboard.js).
+    if (e.key === 'Enter' && e.target === dropZone) {
       e.preventDefault();
       fileInput.click();
     }
