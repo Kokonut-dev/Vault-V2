@@ -18,36 +18,17 @@ const { CACHE_DIR, LOGS_DIR } = require('../utils/paths');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 
 // ---------------------------------------------------------------------------
-// Logs — a small ring buffer the UI can read without shell access.
+// Logs — a process-wide ring buffer maintained from the logger's first use.
 // ---------------------------------------------------------------------------
-function attachLogBuffer(limit = 500) {
-  const buffer = [];
-  const levels = { info: 'info', warn: 'warn', error: 'error', debug: 'debug' };
-  const original = {};
-  for (const [level, name] of Object.entries(levels)) {
-    if (typeof logger[name] !== 'function') continue;
-    original[name] = logger[name];
-    logger[name] = (...args) => {
-      const line = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
-      buffer.push({ at: new Date().toISOString(), level, line });
-      if (buffer.length > limit) buffer.shift();
-      original[name](...args);
-    };
-  }
-  return buffer;
-}
-
-const logBuffer = attachLogBuffer();
-
 function getLogs(limit = 200) {
-  return logBuffer.slice(-limit);
+  return logger.getLogs(limit);
 }
 
 async function writeLogFile() {
   try {
     await fs.ensureDir(LOGS_DIR);
     const file = path.join(LOGS_DIR, `vault-${new Date().toISOString().slice(0, 10)}.log`);
-    await fs.appendFile(file, logBuffer.map(l => `[${l.at}] [${l.level.toUpperCase()}] ${l.line}`).join('\n') + '\n');
+    await fs.appendFile(file, getLogs(2000).map(l => `[${l.at}] [${l.level.toUpperCase()}] ${l.line}`).join('\n') + '\n');
     return file;
   } catch (err) {
     logger.warn(`[System] log write failed: ${err.message}`);
@@ -401,6 +382,7 @@ async function libraryHealthUncached({ deep = false } = {}) {
   const missing = [];
   const duplicates = [];
   const missingArtwork = [];
+  const incompleteMetadata = [];
   const unknownCodecs = new Set();
   const unplayable = [];
   const bySize = new Map();
@@ -419,6 +401,19 @@ async function libraryHealthUncached({ deep = false } = {}) {
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     if (!exists[i]) missing.push({ id: item.id, title: item.title, path: item.path });
+
+    // Flag only core identification fields; don't treat optional tags as
+    // defects. These are suggestions for the owner, not automatic edits.
+    let required = [];
+    if (item.type === 'music') {
+      if (!String(item.artist || item.albumArtist || '').trim()) required.push('artist');
+      if (!String(item.album || '').trim()) required.push('album');
+    } else if (item.type === 'audiobook') {
+      if (!String(item.artist || item.albumArtist || '').trim()) required.push('author');
+    } else if (item.type === 'movie' && !(Number(item.year) > 0)) {
+      required.push('year');
+    }
+    if (required.length) incompleteMetadata.push({ id: item.id, title: item.title, type: item.type, path: item.path, missingFields: required });
 
     if (item.type === 'music' || item.type === 'audiobook') {
       const hasArt = (item.coverArtPath && fs.existsSync(item.coverArtPath)) || (item.posterPath && fs.existsSync(item.posterPath));
@@ -487,6 +482,7 @@ async function libraryHealthUncached({ deep = false } = {}) {
       missing: missing.length,
       duplicates: duplicates.length,
       missingArtwork: missingArtwork.length,
+      incompleteMetadata: incompleteMetadata.length,
       unplayable: unplayable.length,
       trash: trashList.length,
       orphanSidecars: orphanSidecars.length,
@@ -494,6 +490,7 @@ async function libraryHealthUncached({ deep = false } = {}) {
     missing: missing.slice(0, 200),
     duplicates: duplicates.slice(0, 100),
     missingArtwork: missingArtwork.slice(0, 200),
+    incompleteMetadata: incompleteMetadata.slice(0, 200),
     unplayable: unplayable.slice(0, 100),
     unknownCodecs: [...unknownCodecs],
     orphanSidecars: orphanSidecars.slice(0, 200),

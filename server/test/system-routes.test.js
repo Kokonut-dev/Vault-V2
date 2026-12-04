@@ -37,7 +37,8 @@ const profiles = require('../services/profiles');
 profiles.get = (id) => ({ default: { id: 'default', name: 'admin', isAdmin: true }, kid: { id: 'kid', name: 'Kid', isAdmin: false } }[id] || null);
 
 const libraryService = require('../services/library');
-libraryService.getAll = () => [];
+let healthItems = [];
+libraryService.getAll = () => healthItems;
 
 const events = require('../services/events');
 const scanner = require('../services/scanner');
@@ -122,6 +123,30 @@ test('/health includes last scan, scan state and index status', async () => {
   assert.equal((await call('GET', '/api/system/health', { token: tokenFor('kid') })).status, 403);
   assert.equal((await call('GET', '/api/system/scrobbles', { token: tokenFor('kid') })).status, 403);
   assert.equal((await call('POST', '/api/system/health/prune-missing', { token: tokenFor('kid') })).status, 403);
+});
+
+test('/logs returns logger output captured before opening the system service', async () => {
+  const logger = require('../utils/logger');
+  const marker = `log-tab-test-${Date.now()}`;
+  logger.info(marker);
+  const res = await call('GET', '/api/system/logs?limit=20');
+  assert.equal(res.status, 200);
+  assert.ok(res.body.lines.some(line => line.line.includes(marker)));
+  assert.ok(res.body.lines.every(line => line.at && ['debug', 'info', 'warn', 'error'].includes(line.level)));
+});
+
+test('/health flags missing core music metadata with field names', async () => {
+  const file = path.join(tmp, 'music', 'untagged.mp3');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'test');
+  healthItems = [{ id: 'untagged', path: file, type: 'music', title: 'Untitled', fileSize: 4 }];
+  require('../services/system').invalidateReports();
+  const res = await call('GET', '/api/system/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.totals.incompleteMetadata, 1);
+  assert.deepEqual(res.body.incompleteMetadata[0].missingFields, ['artist', 'album']);
+  healthItems = [];
+  require('../services/system').invalidateReports();
 });
 
 test('/disk reports free and used space per filesystem', async () => {

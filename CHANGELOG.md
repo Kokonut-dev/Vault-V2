@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Library health checks
+
+### Added
+- **Core metadata check** in Server → Health flags music missing artist/album tags, audiobooks missing author tags, and movies missing a year. It reports what to fix without changing any files or metadata automatically.
+- **Refreshable server status tabs.** Health, jobs, logs, backups, and services now show an updated time, offer a shared Refresh status action, and periodically refresh the open section when the page is idle.
+
+### Fixed
+- **Logs now capture messages from server startup**, not just after the System page module first loads. The log buffer is maintained by the logger itself and retains the latest 2,000 entries.
+
+---
+
 ## [Unreleased] — Lyrics motion (branch `arena/c48fbe7b-vault-v2`)
 
 ### Added

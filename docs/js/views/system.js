@@ -125,16 +125,22 @@ export async function renderSystem(container) {
       <div class="settings-tabs system-tabs" role="tablist" aria-label="Server sections" style="margin-top:12px">
         ${TABS.map(([key, label, iconName], index) => `<button type="button" class="settings-tab${index === 0 ? ' active' : ''}" role="tab" id="system-tab-${key}" aria-controls="system-body" aria-selected="${index === 0}" data-tab="${key}">${icon(iconName, { size: 14 })}<span>${label}</span></button>`).join('')}
       </div>
+      <div class="page-actions" style="display:flex;align-items:center;gap:10px;margin-top:8px">
+        <button type="button" class="btn btn-ghost btn-sm" id="system-refresh">${icon('refresh', { size: 14 })}<span>Refresh status</span></button>
+        <span class="row-meta" id="system-updated" role="status" aria-live="polite">Status loads when you open a section</span>
+      </div>
     </div>
     <div id="system-body" role="tabpanel" aria-labelledby="system-tab-health"></div>
   `;
 
   const body = container.querySelector('#system-body');
-  const ctx = { body, isAdmin: true, activeTab: 'health' };
+  const ctx = { body, isAdmin: true, activeTab: 'health', healthDeep: false };
+  const updated = container.querySelector('#system-updated');
+  const refreshButton = container.querySelector('#system-refresh');
   let renderToken = 0;
 
   const loaders = {
-    health: () => loadHealth(ctx),
+    health: () => loadHealth(ctx, { deep: ctx.healthDeep }),
     jobs: () => loadJobs(ctx),
     logs: () => loadLogs(ctx),
     backups: () => loadBackups(ctx),
@@ -155,11 +161,26 @@ export async function renderSystem(container) {
     // Guard against a slow tab finishing after the user already moved on.
     ctx.isCurrent = () => token === renderToken && ctx.activeTab === tab && body.isConnected;
     await loaders[tab]();
+    if (ctx.isCurrent()) updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
   }
 
   container.querySelectorAll('.settings-tab').forEach(node => {
     node.addEventListener('click', () => show(node.dataset.tab));
   });
+
+  const refreshActive = async () => {
+    if (!body.isConnected || refreshButton.disabled) return;
+    refreshButton.disabled = true;
+    refreshButton.setAttribute('aria-busy', 'true');
+    try {
+      await loaders[ctx.activeTab]();
+      if (ctx.isCurrent?.() !== false) updated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    } finally {
+      refreshButton.disabled = false;
+      refreshButton.removeAttribute('aria-busy');
+    }
+  };
+  refreshButton.addEventListener('click', refreshActive);
 
   // Live job updates. Progress arrives up to once a second per job, so
   // coalesce refetches; listeners die with the view.
@@ -184,7 +205,7 @@ export async function renderSystem(container) {
 
 // ---------------------------------------------------------------------------
 // Health
-//   GET /health → { totals, missing[], duplicates[], missingArtwork[],
+//   GET /health → { totals, missing[], duplicates[], missingArtwork[], incompleteMetadata[],
 //                   unplayable[], unknownCodecs[], orphanSidecars[], trash[],
 //                   deep, lastScan, scanning, index }
 //   GET /disk   → { cache, data, trash, media, host, volumes[] }
@@ -253,6 +274,14 @@ function healthChecks(health) {
         ? `${plural(t.duplicates, 'group')} of files with the same size`
         : 'No duplicate files found',
       details: detailList(health.duplicates, group => `${escapeHtml(group.title || 'Untitled')} <span class="row-meta">${group.items?.length || 0} copies · ${bytes(group.size)}${group.likelyDuplicate ? ' · same title' : ''}</span>`),
+    },
+    {
+      name: 'Metadata',
+      status: t.incompleteMetadata ? 'warn' : 'ok',
+      message: t.incompleteMetadata
+        ? `${plural(t.incompleteMetadata, 'item')} missing key tags`
+        : 'Core music and video tags are present',
+      details: detailList(health.incompleteMetadata, row => `${escapeHtml(row.title || 'Untitled')} <span class="row-meta">${escapeHtml((row.missingFields || []).join(', '))}</span>`),
     },
     {
       name: 'Artwork',
@@ -379,6 +408,7 @@ async function loadHealth(ctx, { deep = false } = {}) {
 
   const deepButton = body.querySelector('#health-deep');
   deepButton.addEventListener('click', () => busy(deepButton, async () => {
+    ctx.healthDeep = true;
     deepButton.querySelector('span').textContent = 'Checking…';
     // The deep report is rendered as-is: re-fetching the quick report
     // afterwards would throw away the sidecar results.
