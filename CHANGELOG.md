@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] — Transfer download link survives a blocked download (branch `arena/20d254fc-vault-v2`)
+
+### Fixed
+- **The Move to another server download link works after the browser blocks it.** Chromium browsers (Chrome, Edge, and Helium in particular) hold back downloads from plain `http://` addresses on your network: the tab opens, closes, and the file waits in the downloads list as “Insecure download blocked” until you press **Keep**. Pressing Keep requests the link again, but Vault had already marked the one-time link as used on the first, blocked request, so Keep failed and nothing was downloaded.
+  - A link is now used up only when a download **finishes**. Attempts that stop early (blocked downloads, cancelled downloads, download managers that restart) can open it again. After 10 unfinished attempts, or after 2 hours, the link stops working.
+  - The Copy link and Download messages now explain the “Insecure download blocked” / **Keep** step when the address starts with `http://` and isn't this computer.
+
+---
+
 ## [Unreleased] — Delete all data (branch `arena/f873bfd6-vault-v2`)
 
 ### Added

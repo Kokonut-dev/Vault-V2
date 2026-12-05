@@ -5,7 +5,8 @@
  *   GET  /summary?media=1     what a package would contain and how big it is
  *   POST /export-link         { media } → a download link (valid 2 hours)
  *   GET  /download/:ticket    the .zip itself, streamed (no auth header needed,
- *                             so it also works opened on another device)
+ *                             so it also works opened on another device);
+ *                             used up by the first download that finishes
  *   POST /export-folder       { dir, media } write the package as a folder
  *                             (e.g. straight onto a USB drive)
  *   POST /inspect             { source } read a package's manifest
@@ -34,6 +35,8 @@ const logger = require('../utils/logger');
 
 const router = express.Router();
 const TICKET_TTL_MS = 2 * 60 * 60 * 1000;
+// Unfinished attempts allowed per link (see /download/:ticket).
+const MAX_ATTEMPTS = 10;
 const tickets = new Map();
 let job = null;
 let controller = null;
@@ -189,15 +192,18 @@ function contentDisposition(name) {
 
 router.get('/download/:ticket', async (req, res) => {
   const t = tickets.get(req.params.ticket);
-  if (!t || t.expires < Date.now() || t.used) {
+  if (!t || t.expires < Date.now() || t.used || (t.attempts || 0) >= MAX_ATTEMPTS) {
     res.status(410).type('text/plain').send('This download link has expired or was already used. Create a new one in Vault: Settings → Move to another server.');
     return;
   }
-  // The package holds your library and settings, so a link works for one
-  // download only (HEAD checks from download managers don't use it up).
+  // The package holds your library and settings, so a link is used up once a
+  // download *finishes*. An attempt that stops early doesn't count: browsers
+  // drop the first request when they block an http:// download ("Insecure
+  // download blocked") and request it again when you press Keep; a download
+  // manager may do the same. HEAD checks don't count either.
   if (req.method !== 'HEAD') {
-    t.used = true;
-    logger.info(`[Transfer] Download link used from ${req.ip}`);
+    t.attempts = (t.attempts || 0) + 1;
+    logger.info(`[Transfer] Download link opened from ${req.ip}${t.attempts > 1 ? ` (attempt ${t.attempts})` : ''}`);
   }
   let plan;
   try {
@@ -205,9 +211,12 @@ router.get('/download/:ticket', async (req, res) => {
     const { entries } = await transfer.planExport({ includeMedia: t.media });
     plan = zip.layout(entries);
   } catch (err) {
-    t.used = false; // nothing was sent — the link can be tried again
     logger.error(`[Transfer] Couldn't prepare the download: ${err.message}`);
     res.status(500).type('text/plain').send(`Couldn't prepare the download: ${err.message}`);
+    return;
+  }
+  if (t.used) { // another attempt finished while this one was preparing
+    res.status(410).type('text/plain').send('This download link was already used. Create a new one in Vault: Settings → Move to another server.');
     return;
   }
   const fileName = `${transfer.packageName()}${t.media ? '' : ' (settings only)'}.zip`;
@@ -223,10 +232,16 @@ router.get('/download/:ticket', async (req, res) => {
   logger.info(`[Transfer] Download started: ${plan.entries.length} files, ${transfer.formatBytes(plan.totalBytes)}`);
   try {
     await zip.writeZip(plan, res);
-    res.end();
-    logger.info('[Transfer] Download finished');
+    await new Promise((resolve, reject) => {
+      res.once('finish', resolve);
+      res.once('close', () => (res.writableFinished ? resolve() : reject(new Error('The download was cancelled'))));
+      res.end();
+    });
+    t.used = true;
+    logger.info('[Transfer] Download finished — the link is now used up');
   } catch (err) {
-    logger.warn(`[Transfer] Download stopped: ${err.message}`);
+    const left = MAX_ATTEMPTS - t.attempts;
+    logger.warn(`[Transfer] Download stopped: ${err.message}.${left > 0 && !t.used ? ' The link can be opened again.' : ''}`);
     res.destroy();
   }
 });
@@ -318,4 +333,4 @@ router.post('/cancel', adminOrSetup, (req, res) => {
 });
 
 module.exports = router;
-module.exports._internals = { tickets, access };
+module.exports._internals = { tickets, access, MAX_ATTEMPTS };
