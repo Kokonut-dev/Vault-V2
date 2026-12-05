@@ -849,7 +849,10 @@
   -webkit-touch-callout: none;
   transition: border-radius var(--dur-3) var(--ease-standard);
 }
-.now-playing-art img { transform: rotate(var(--np-spin, 0deg)); }
+.now-playing-art img {
+  transform: rotate(var(--np-spin, 0deg));
+  -webkit-user-drag: none; /* a press is a grab, never a picture drag */
+}
 .now-playing-art.is-record { border-radius: 50%; }
 .now-playing-art.is-record img { will-change: transform; }
 .now-playing-art.is-scratching { cursor: grabbing; }

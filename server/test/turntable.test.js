@@ -353,3 +353,17 @@ test('wired into Now Playing: loaded on first touch, styled as a picture disc', 
   assert.match(css, /\.now-playing-art\.is-record\s*\{\s*border-radius:\s*50%/);
   assert.ok(fs.readFileSync(path.join(DOCS, 'css', 'vault.css'), 'utf8').includes('np-record'), 'vault.css rebuilt');
 });
+
+test('a mouse press on the cover is a grab, never a picture drag (PC: grab before the code loaded)', () => {
+  // The browser's own image drag fires dragstart → pointercancel, so the
+  // record never engaged when the cover was pressed before turntable.js arrived.
+  const html = fs.readFileSync(path.join(DOCS, 'index.html'), 'utf8');
+  const img = new JSDOM(html).window.document.getElementById('now-playing-img');
+  assert.equal(img.draggable, false, 'the cover image is not draggable');
+  const css = fs.readFileSync(path.join(DOCS, 'css', 'player.css'), 'utf8');
+  assert.match(css, /\.now-playing-art img\s*\{[^}]*-webkit-user-drag:\s*none/);
+  const mini = fs.readFileSync(path.join(DOCS, 'js', 'components', 'miniPlayer.js'), 'utf8');
+  assert.match(mini, /addEventListener\('dragstart',\s*\(e\)\s*=>\s*e\.preventDefault\(\)\)/, 'dragstart is refused');
+  assert.match(mini, /e\.button === 0 && e\.cancelable\) e\.preventDefault\(\)/, 'the first press is claimed before the code loads');
+  assert.match(mini, /nowPlaying\.classList\.contains\('active'\)\) wakeTurntable/, 'loads as Now Playing opens');
+});
