@@ -126,8 +126,9 @@ export function renderMediaList(container, items, options = {}) {
     row.addEventListener('keydown', (e) => {
       // Row-focused only — a Space/Enter on the nested .media-list-play button
       // must reach that button, not be swallowed here (see mediaCard.js).
+      // Enter only: Space is reserved for play buttons (keyboard.js).
       if (e.target !== row) return;
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === 'Enter') {
         e.preventDefault();
         row.click();
       }

@@ -136,8 +136,9 @@ export function createMediaCard(item, options = {}) {
     // Only when the card itself is focused. Without this guard the event from
     // the nested play button bubbles up here, gets preventDefault()-ed and the
     // keyboard user can never activate that button with Space/Enter.
+    // Enter only: Space is reserved for play buttons (keyboard.js guardSpace).
     if (e.target !== card) return;
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (e.key === 'Enter') {
       e.preventDefault();
       if (onClick) onClick(item, e);
       else defaultClick(item);
