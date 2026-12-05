@@ -310,6 +310,29 @@ export function mountImport(container, { setupMode = false } = {}) {
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
+const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/i;
+
+/**
+ * The copied link is opened on the *new* computer. When this page talks to
+ * the server as localhost/127.0.0.1 (the desktop app, or a browser on the
+ * server computer) that address would point at the new computer itself, so
+ * swap in this computer's network address. `localOnly` means the server only
+ * listens on this computer, so no address would work from elsewhere.
+ */
+export async function linkForAnotherDevice(rawUrl) {
+  let u;
+  try { u = new URL(rawUrl); } catch { return { url: rawUrl }; }
+  if (!LOOPBACK_HOST.test(u.hostname)) return { url: rawUrl };
+  let lan = null;
+  try { ({ lan } = await api.remoteStatus()); } catch { /* unknown — keep the link */ }
+  if (!lan) return { url: rawUrl };
+  if (!lan.reachable) return { url: rawUrl, localOnly: true };
+  const addresses = lan.addresses || [];
+  const best = addresses.find(a => !a.virtual && !a.linkLocal) || addresses.find(a => !a.linkLocal) || addresses[0];
+  if (!best?.url) return { url: rawUrl, localOnly: true };
+  return { url: `${best.url.replace(/\/$/, '')}${u.pathname}${u.search}` };
+}
+
 export function mountExport(container) {
   container.innerHTML = `
     <div class="transfer-form">
@@ -402,20 +425,34 @@ export function mountExport(container) {
     }
   });
 
-  container.querySelector('#tx-copy-link').addEventListener('click', async () => {
+  container.querySelector('#tx-copy-link').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
       const link = await api.createTransferLink(media());
+      const { url, localOnly } = await linkForAnotherDevice(link.url);
       let copied = false;
-      try { await navigator.clipboard.writeText(link.url); copied = true; } catch { /* insecure context */ }
-      report.innerHTML = `<div class="settings-callout is-info">${icon('link', { size: 15 })}<div>
-          <p>${copied ? 'Link copied.' : 'Copy this link:'} Open it on the new computer to download the package there. It works for one download within 2 hours, and only while this server is running.</p>
+      try { await navigator.clipboard.writeText(url); copied = true; } catch { /* insecure context */ }
+      const lead = localOnly
+        ? `${copied ? 'Link copied, but it' : 'This link'} only works on this computer: Vault isn’t open to other devices on your network yet, so the new computer can’t reach it.`
+        : `${copied ? 'Link copied.' : 'Copy this link:'} Open it on the new computer to download the package there. It works for one download within 2 hours, and only while this server is running.`;
+      report.innerHTML = `<div class="settings-callout ${localOnly ? 'is-warn' : 'is-info'}">${icon(localOnly ? 'alert-triangle' : 'link', { size: 15 })}<div>
+          <p>${lead}</p>
+          ${localOnly ? `<p>Allow devices on your network (the server restarts), then press <strong>Copy link</strong> again. Or use <strong>Download</strong> / <strong>Save to a folder</strong> and carry the file over.</p>
+          <p><button type="button" class="btn btn-secondary btn-sm" data-action="open-lan">${icon('wifi', { size: 14 })}<span>Allow devices on my network</span></button></p>` : ''}
           <p>${icon('alert-triangle', { size: 14, className: 'icon icon-inline' })} It contains your settings and sign-in details — don’t send it to anyone else or post it anywhere.</p>
-          <p><input class="form-input" readonly value="${escapeHtml(link.url)}" aria-label="Download link"></p>
+          <p><input class="form-input" readonly value="${escapeHtml(url)}" aria-label="Download link"></p>
         </div></div>`;
       const field = report.querySelector('input');
       field.addEventListener('focus', () => field.select());
+      report.querySelector('[data-action="open-lan"]')?.addEventListener('click', async () => {
+        const { openShareDevice } = await import('./shareDevice.js');
+        openShareDevice({ tab: 'lan' });
+      });
     } catch (err) {
       report.innerHTML = `<p class="settings-callout is-error">${icon('alert-circle', { size: 15 })}<span>${escapeHtml(err.message)}</span></p>`;
+    } finally {
+      btn.disabled = false;
     }
   });
 
