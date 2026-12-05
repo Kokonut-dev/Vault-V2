@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased] — Album covers as records (branch `arena/654ddd47-vault-v2`)
+
+### Added
+- **Settings → Appearance → Album covers: Square, Record or Spinning record.** It applies to the cover in Now Playing and the small cover in the player bar, and is remembered on this device (`vault_cover_style`). Square is the default.
+  - **Record:** the cover is always a picture disc: round, with grooves, a label ring and a spindle hole. The player bar gets its own small disc with a bigger spindle and wider grooves. The Now Playing cover shows a grab cursor, and you can still spin it by hand.
+  - **Spinning record:** the disc turns at 33⅓ rpm (1.8 s a turn, the same speed as the hand-spun record) while music plays. It spins up when the music starts and runs down when you pause, like a deck, and both covers turn together. When you grab the Now Playing record, the platter waits and carries on after you let go.
+  - **Motion:** with Motion set to Reduced or Off, or the system's "reduce motion" on, Spinning record stays still, and the setting says so.
+  - **How it works:** `docs/js/utils/coverStyle.js` sets `html[data-cover-style]` and turns the covers with a Web Animation of the CSS `rotate` property. That adds to the hand's `transform` from `turntable.js` and runs on the compositor, so no script runs per frame once it's at speed. Script only runs during the second or so it takes to spin up or run down, using the turntable's motor model.
+  - **Tests:** `server/test/cover-style.test.js`. Checked in headless Chromium with cover art: both covers turn together, a grab freezes the platter and it resumes after release, a pause runs it down to a stop, Record shows no animation, Square restores the square covers, and reduced motion stops the spin.
+
+---
+
 ## [Unreleased] — Spinning the record with a mouse (branch `arena/133b0e55-vault-v2`)
 
 ### Fixed

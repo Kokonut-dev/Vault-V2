@@ -78,6 +78,8 @@ class Store {
       glassIntensity: safeInt('vault_glass', 12),
       grainIntensity: safeInt('vault_grain', 8),
       sidebarCollapsed: localStorage.getItem('vault_sidebar_collapsed') === 'true',
+      // Album covers in the player: 'cover' | 'record' | 'spinning' (utils/coverStyle.js).
+      coverStyle: localStorage.getItem('vault_cover_style') || 'cover',
       sidebarSectionsCollapsed: safeParse('vault_sidebar_sections_collapsed', {}),
       theatreMode: false,
 
@@ -148,6 +150,7 @@ class Store {
       searchHistory: 'vault_search_history',
       sidebarCollapsed: 'vault_sidebar_collapsed',
       sidebarSectionsCollapsed: 'vault_sidebar_sections_collapsed',
+      coverStyle: 'vault_cover_style',
     };
 
     const storageKey = persistMap[key];
