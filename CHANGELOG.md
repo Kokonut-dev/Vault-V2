@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased] — Spinning the record with a mouse (branch `arena/133b0e55-vault-v2`)
+
+### Fixed
+- **On a PC, grabbing the cover in Now Playing and dragging now spins the record.** Before, it often did nothing when the track had cover art: the spinning code loads lazily, and a press that came before it arrived started the browser's own *drag the picture* gesture instead (dragstart → pointercancel), so the record never engaged. Hovering over the cover first happened to hide it.
+  - The cover image can no longer be dragged as a picture (`draggable="false"`, `-webkit-user-drag: none`, and `dragstart` is refused). The first press is claimed straight away, even while the code is still loading.
+  - The turntable code now loads as soon as Now Playing opens, so it is normally ready before the first press.
+  - Checked in headless Chromium with a real mouse: hover-then-drag, pressing immediately on opening, with lyrics open, and with the code arriving 1.5 s after the press. All four spin the record. Test added to `server/test/turntable.test.js`.
+
+---
+
 ## [Unreleased] — Spin the record (branch `arena/963d72b7-vault-v2`)
 
 ### Added

@@ -53,22 +53,37 @@ export function initMiniPlayer() {
   paintEq();
 
   // Easter egg: the cover in Now Playing spins like a record
-  // (components/turntable.js), loaded the first time it's touched.
+  // (components/turntable.js). It loads when Now Playing opens (or the cover
+  // is touched first), so it's ready before the first press. Until then a
+  // press must not start the browser's own picture drag: that cancels the
+  // pointer and the record never engages (it happened on PCs when Now Playing
+  // opened under the mouse).
   const npArt = document.getElementById('now-playing-art');
   let turntable = null;
   let firstDown = null;
   const wakeTurntable = (e) => {
-    if (e.type === 'pointerdown') firstDown = e;
+    if (e?.type === 'pointerdown') {
+      firstDown = e;
+      if (e.button === 0 && e.cancelable) e.preventDefault(); // no picture drag / text selection
+    }
     if (turntable) return;
     turntable = import('./turntable.js').then(({ attachTurntable }) => {
       npArt.removeEventListener('pointerenter', wakeTurntable);
       npArt.removeEventListener('pointerdown', wakeTurntable);
+      openWatch.disconnect();
       attachTurntable(npArt, firstDown);
       firstDown = null;
     }).catch(() => { turntable = null; });
   };
-  npArt?.addEventListener('pointerenter', wakeTurntable);
-  npArt?.addEventListener('pointerdown', wakeTurntable);
+  const openWatch = new MutationObserver(() => {
+    if (nowPlaying.classList.contains('active')) wakeTurntable(null);
+  });
+  if (npArt) {
+    npArt.addEventListener('pointerenter', wakeTurntable);
+    npArt.addEventListener('pointerdown', wakeTurntable);
+    npArt.addEventListener('dragstart', (e) => e.preventDefault());
+    openWatch.observe(nowPlaying, { attributes: true, attributeFilter: ['class'] });
+  }
   const npRepeatBtn = document.getElementById('np-repeat');
   
   function updateTrackInfo(item) {
