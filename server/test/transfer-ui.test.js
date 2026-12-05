@@ -29,6 +29,7 @@ window.VAULT_CONFIG = { apiBaseUrl: 'https://vault.example.test', basePath: '/Va
 localStorage.setItem('vault_token', 'test-token');
 
 const calls = [];
+let remoteStatus = null;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = async (url, options = {}) => {
   const u = new URL(url);
@@ -48,6 +49,9 @@ globalThis.fetch = async (url, options = {}) => {
   }
   if (u.pathname === '/api/transfer/export-link') {
     return json(200, { url: '/api/transfer/download/abc123abc123abc123abc123', fileName: 'Vault transfer - 2026-11-18.zip', expiresAt: Date.now() + 7200000 });
+  }
+  if (u.pathname === '/api/remote') {
+    return remoteStatus ? json(200, remoteStatus) : json(500, { error: 'boom' });
   }
   if (u.pathname === '/api/transfer/inspect') {
     return json(400, { error: 'There’s no file or folder at /Users/sam/old.zip', code: 'NOT_FOUND', field: 'source' });
@@ -114,4 +118,69 @@ test('import explains a missing package next to the path field', async () => {
   source.dispatchEvent(new window.Event('input'));
   assert.equal(source.hasAttribute('aria-invalid'), false, 'typing clears the error');
   box.remove();
+});
+
+const lanStatus = (reachable, addresses) => ({ lan: { port: 4000, scheme: 'http', reachable, addresses } });
+
+test('a copied link never points at localhost — it uses this computer’s network address', async () => {
+  const { linkForAnotherDevice } = await import(docs('components', 'transferPanel.js'));
+  const path = '/api/transfer/download/abc123abc123abc123abc123';
+
+  // Already a real address (browser on another device, a tunnel, …): unchanged, no lookup.
+  const before = calls.length;
+  assert.deepEqual(await linkForAnotherDevice(`https://vault.example.test${path}`), { url: `https://vault.example.test${path}` });
+  assert.equal(calls.length, before);
+
+  remoteStatus = lanStatus(true, [
+    { address: '172.17.0.1', interface: 'docker0', virtual: true, url: 'http://172.17.0.1:4000' },
+    { address: '169.254.3.4', interface: 'eth1', virtual: false, linkLocal: true, url: 'http://169.254.3.4:4000' },
+    { address: '192.168.1.20', interface: 'en0', virtual: false, url: 'http://192.168.1.20:4000' },
+  ]);
+  for (const host of ['127.0.0.1:4000', 'localhost:4000', '[::1]:4000', '0.0.0.0:4000']) {
+    assert.deepEqual(await linkForAnotherDevice(`http://${host}${path}`), { url: `http://192.168.1.20:4000${path}` }, host);
+  }
+
+  // Server only listens on this computer: say so instead of handing out a dead link.
+  remoteStatus = lanStatus(false, [{ address: '192.168.1.20', interface: 'en0', virtual: false, url: 'http://192.168.1.20:4000' }]);
+  assert.deepEqual(await linkForAnotherDevice(`http://127.0.0.1:4000${path}`), { url: `http://127.0.0.1:4000${path}`, localOnly: true });
+  remoteStatus = lanStatus(true, []);
+  assert.equal((await linkForAnotherDevice(`http://127.0.0.1:4000${path}`)).localOnly, true);
+
+  // Status unavailable: keep the link rather than fail.
+  remoteStatus = null;
+  assert.deepEqual(await linkForAnotherDevice(`http://127.0.0.1:4000${path}`), { url: `http://127.0.0.1:4000${path}` });
+});
+
+test('Copy link on the server computer copies the network address, or explains why it can’t', async () => {
+  const { mountExport } = await import(docs('components', 'transferPanel.js'));
+  localStorage.setItem('vault_api_url', 'http://127.0.0.1:4000');
+  let clipboard = null;
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { clipboard = t; } }, configurable: true });
+  try {
+    const box = document.createElement('div');
+    document.body.append(box);
+    mountExport(box);
+    await tick(40);
+
+    remoteStatus = lanStatus(true, [{ address: '192.168.1.20', interface: 'en0', virtual: false, url: 'http://192.168.1.20:4000' }]);
+    box.querySelector('#tx-copy-link').click();
+    await tick(40);
+    assert.equal(clipboard, 'http://192.168.1.20:4000/api/transfer/download/abc123abc123abc123abc123');
+    assert.equal(box.querySelector('#tx-report input').value, clipboard);
+    assert.match(box.querySelector('#tx-report').textContent, /Link copied\./);
+    assert.equal(box.querySelector('#tx-report [data-action="open-lan"]'), null);
+
+    remoteStatus = lanStatus(false, []);
+    box.querySelector('#tx-copy-link').click();
+    await tick(40);
+    const report = box.querySelector('#tx-report');
+    assert.match(report.textContent, /only works on this computer/);
+    assert.ok(report.querySelector('.settings-callout.is-warn'));
+    assert.ok(report.querySelector('[data-action="open-lan"]'), 'offers to open Vault to the network');
+    assert.equal(box.querySelector('#tx-copy-link').disabled, false);
+    box.remove();
+  } finally {
+    localStorage.removeItem('vault_api_url');
+    remoteStatus = null;
+  }
 });

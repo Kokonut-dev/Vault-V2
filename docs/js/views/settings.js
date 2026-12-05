@@ -17,6 +17,7 @@ import { appearanceSection, playbackSection, subtitlesSection } from './settings
 import { liveTvSection, linksSection, notificationsSection, connectionSection } from './settings/server.js';
 import { securitySection, devicesSection } from './settings/account.js';
 import { transferSection } from './settings/transfer.js';
+import { resetSection } from './settings/reset.js';
 import { accountsSection } from './settings/accounts.js';
 
 const GROUPS = [
@@ -39,6 +40,7 @@ const GROUPS = [
       { id: 'accounts', label: 'Accounts & email', icon: 'users', build: accountsSection },
       { id: 'connection', label: 'Connection', icon: 'database', build: connectionSection },
       { id: 'transfer', label: 'Move to another server', icon: 'package', build: transferSection },
+      { id: 'reset', label: 'Delete all data', icon: 'trash', build: resetSection },
     ],
   },
   {
@@ -64,6 +66,7 @@ const ALIASES = {
   import: 'links', imports: 'links',
   signup: 'accounts', 'sign-up': 'accounts', users: 'accounts', email: 'accounts', mail: 'accounts', smtp: 'accounts',
   move: 'transfer', migrate: 'transfer', migration: 'transfer', export: 'transfer', 'new-server': 'transfer',
+  'factory-reset': 'reset', 'delete-all': 'reset', wipe: 'reset', erase: 'reset',
 };
 const resolveId = (frag) => {
   const key = String(frag || '').toLowerCase().replace(/^panel-/, '');

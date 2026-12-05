@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased] — Delete all data (branch `arena/f873bfd6-vault-v2`)
+
+### Added
+- **Settings → Delete all data** removes everything Vault has stored on the server and starts over with first-time setup. **Your media files are kept.**
+  - **Deleted:** settings (config.json and its backups), the Vault password and grid, all profiles and accounts, every device’s sign-in, watch history, progress, likes, playlists, collections, the trash, zip backups, artwork, thumbnails, converted files, logs, unfinished uploads and unfinished imports.
+  - **Kept:** the media folder and every library folder, and helper programs Vault downloaded (ffmpeg). A folder that contains a media folder is never deleted. If one would be, Vault refuses and says which folder it is.
+  - **Safeguards:** admin profiles only, and it needs the Vault password, the authenticator code when two-step sign-in is on, and typing DELETE, then one more confirmation. After five wrong passwords it pauses for 15 minutes.
+  - **How it runs:** services keep their data in memory, so the deletion happens when Vault next starts, before anything is loaded (`server/services/factoryReset.js`). Under the launcher (`npm start`, the desktop app) Vault restarts straight into setup. Without it, the server stops and the deletion finishes the next time it starts.
+  - The page suggests making a package in *Move to another server* first, if you want a copy.
+
+### Fixed
+- **Move to another server → Copy link now gives a link that works on the new computer.** The link was built from the address this page uses to reach the server. In the desktop app, or in a browser on the server computer, that is `127.0.0.1` or `localhost`, which on the new computer means the new computer itself, so the download never arrived. The link now uses this computer’s network address (e.g. `http://192.168.1.20:4000/…`), picked the same way as the “Pair a device” QR code.
+  - If Vault only accepts connections from this computer, it says the link won’t work elsewhere and offers **Allow devices on my network**. You can also use Download or Save to a folder and carry the file over.
+
+---
+
 ## [Unreleased] — Space is for play buttons (branch `arena/fc4a9e17-vault-v2`)
 
 ### Changed
