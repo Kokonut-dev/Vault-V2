@@ -314,9 +314,9 @@ const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/i;
 
 /**
  * Browsers treat a download from a plain http:// address that isn't this
- * computer as insecure: Chrome, Edge and Helium close the tab and park it as
- * "Insecure download blocked" until you press Keep. The link survives that
- * (only a finished download uses it up), so say where to look.
+ * computer as insecure: Chrome, Edge and Helium park it as "Insecure download
+ * blocked" until you press Keep. The link survives that (only a finished
+ * download uses it up), so say where to look.
  */
 export function insecureDownload(rawUrl) {
   try {
@@ -326,7 +326,15 @@ export function insecureDownload(rawUrl) {
     return false;
   }
 }
-const KEEP_HINT = 'If the tab closes and nothing seems to happen, your browser held the download back because the address starts with http:// (it says “Insecure download blocked”). Open its downloads list (Ctrl+J, or ⌥⌘L on a Mac) and press <strong>Keep</strong>. That’s expected on your home network, and the link still works.';
+const KEEP_HINT = 'If nothing seems to happen after Download, your browser held the download back because the address starts with http:// (it says “Insecure download blocked”). Open its downloads list (Ctrl+J, or ⌥⌘L on a Mac) and press <strong>Keep</strong>. That’s expected on your home network, and the link still works.';
+
+/**
+ * Chromium drops an http:// download started from an https:// page without
+ * a trace (no "Keep"). True when this page would be in that situation.
+ */
+export function mixedDownload(rawUrl) {
+  return typeof window !== 'undefined' && window.location?.protocol === 'https:' && insecureDownload(rawUrl);
+}
 
 /**
  * The copied link is opened on the *new* computer. When this page talks to
@@ -426,14 +434,21 @@ export function mountExport(container) {
     btn.disabled = true;
     try {
       const link = await api.createTransferLink(media());
+      if (mixedDownload(link.downloadUrl)) {
+        // An https:// page (e.g. the GitHub Pages site) starting an http://
+        // download gets it dropped silently. Open Vault's download page in a
+        // tab instead; its Download button works.
+        report.innerHTML = `<p class="settings-callout is-info">${icon('download', { size: 15 })}<span>Your package is ready. <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener">Open the download page</a> and press Download there. This page is https:// and your server is http://, so the browser won’t start the download from here.</span></p>`;
+        return;
+      }
       const a = document.createElement('a');
-      a.href = link.url;
+      a.href = link.downloadUrl;
       a.download = link.fileName;
       a.rel = 'noopener';
       document.body.append(a);
       a.click();
       a.remove();
-      report.innerHTML = `<p class="settings-callout is-info">${icon('download', { size: 15 })}<span>Your download has started (<strong>${escapeHtml(link.fileName)}</strong>). Keep Vault running until it finishes — your browser shows the progress.${insecureDownload(link.url) ? ` ${KEEP_HINT}` : ''}</span></p>`;
+      report.innerHTML = `<p class="settings-callout is-info">${icon('download', { size: 15 })}<span>Your download has started (<strong>${escapeHtml(link.fileName)}</strong>). Keep Vault running until it finishes — your browser shows the progress.${insecureDownload(link.downloadUrl) ? ` ${KEEP_HINT}` : ''}</span></p>`;
     } catch (err) {
       report.innerHTML = `<p class="settings-callout is-error">${icon('alert-circle', { size: 15 })}<span>${escapeHtml(err.message)}</span></p>`;
     } finally {
@@ -451,7 +466,7 @@ export function mountExport(container) {
       try { await navigator.clipboard.writeText(url); copied = true; } catch { /* insecure context */ }
       const lead = localOnly
         ? `${copied ? 'Link copied, but it' : 'This link'} only works on this computer: Vault isn’t open to other devices on your network yet, so the new computer can’t reach it.`
-        : `${copied ? 'Link copied.' : 'Copy this link:'} Open it on the new computer to download the package there. It works for one download within 2 hours, and only while this server is running.`;
+        : `${copied ? 'Link copied.' : 'Copy this link:'} Open it on the new computer: a Vault page opens there with a <strong>Download</strong> button. It works for one download within 2 hours, and only while this server is running.`;
       report.innerHTML = `<div class="settings-callout ${localOnly ? 'is-warn' : 'is-info'}">${icon(localOnly ? 'alert-triangle' : 'link', { size: 15 })}<div>
           <p>${lead}</p>
           ${localOnly ? `<p>Allow devices on your network (the server restarts), then press <strong>Copy link</strong> again. Or use <strong>Download</strong> / <strong>Save to a folder</strong> and carry the file over.</p>

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Transfer link opens a download page (branch `arena/81e227c7-vault-v2`)
+
+### Fixed
+- **A transfer link sent to another computer downloads again.** Clicking the link on the new computer opened a tab that closed straight away, and nothing appeared in the downloads list, not even a Keep option. Chromium browsers (Chrome, Edge, Helium) silently drop an `http://` download that starts from an `https://` page, such as a link clicked in web mail or a chat app (Chromium's `SILENT_BLOCK` for mixed-content downloads).
+  - The link now opens a small **Vault download page** with the file name, what's inside, how long the link still works, and a **Download** button. Opening an `http://` page from an `https://` site is allowed. A download started from that page is at most held back visibly (“Insecure download blocked” → **Keep**), and the page explains that step.
+  - Showing the page doesn't count as a download attempt, so link previews and reloads don't use the link up. An expired or used link shows a readable page that says how to make a new one.
+  - **Download** in Settings fetches the file directly (`?download=1`). From an `https://` page (the GitHub Pages site) talking to an `http://` server, it offers the download page instead of a download the browser would drop.
+  - curl, wget and download managers still get the `.zip` from the plain link.
+
+---
+
 ## [Unreleased] — Transfer download link survives a blocked download (branch `arena/20d254fc-vault-v2`)
 
 ### Fixed

@@ -48,7 +48,7 @@ globalThis.fetch = async (url, options = {}) => {
     });
   }
   if (u.pathname === '/api/transfer/export-link') {
-    return json(200, { url: '/api/transfer/download/abc123abc123abc123abc123', fileName: 'Vault transfer - 2026-11-18.zip', expiresAt: Date.now() + 7200000 });
+    return json(200, { url: '/api/transfer/download/abc123abc123abc123abc123', downloadUrl: '/api/transfer/download/abc123abc123abc123abc123?download=1', fileName: 'Vault transfer - 2026-11-18.zip', expiresAt: Date.now() + 7200000 });
   }
   if (u.pathname === '/api/remote') {
     return remoteStatus ? json(200, remoteStatus) : json(500, { error: 'boom' });
@@ -192,5 +192,41 @@ test('Copy link on the server computer copies the network address, or explains w
   } finally {
     localStorage.removeItem('vault_api_url');
     remoteStatus = null;
+  }
+});
+
+test('Download fetches the .zip itself; from an https:// page to an http:// server it links to the download page instead', async () => {
+  const { mountExport, mixedDownload } = await import(docs('components', 'transferPanel.js'));
+  const clicked = [];
+  const realClick = window.HTMLAnchorElement.prototype.click;
+  window.HTMLAnchorElement.prototype.click = function () { clicked.push({ href: this.href, download: this.download }); };
+  try {
+    // Same computer (localhost): straight download of ?download=1.
+    localStorage.setItem('vault_api_url', 'http://localhost:4000');
+    const box = document.createElement('div');
+    document.body.append(box);
+    mountExport(box);
+    await tick(40);
+    box.querySelector('#tx-download').click();
+    await tick(40);
+    assert.deepEqual(clicked, [{ href: 'http://localhost:4000/api/transfer/download/abc123abc123abc123abc123?download=1', download: 'Vault transfer - 2026-11-18.zip' }]);
+    assert.match(box.querySelector('#tx-report').textContent, /download has started/);
+
+    // This test page is https:// (GitHub Pages); an http:// LAN server would
+    // have its download dropped silently, so offer the page instead.
+    localStorage.setItem('vault_api_url', 'http://192.168.1.20:4000');
+    assert.equal(mixedDownload('http://192.168.1.20:4000/x'), true);
+    assert.equal(mixedDownload('http://localhost:4000/x'), false);
+    assert.equal(mixedDownload('https://vault.example.test/x'), false);
+    box.querySelector('#tx-download').click();
+    await tick(40);
+    assert.equal(clicked.length, 1, 'no silent-drop download attempted');
+    const pageLink = box.querySelector('#tx-report a[target="_blank"]');
+    assert.equal(pageLink.getAttribute('href'), 'http://192.168.1.20:4000/api/transfer/download/abc123abc123abc123abc123');
+    assert.equal(box.querySelector('#tx-download').disabled, false);
+    box.remove();
+  } finally {
+    window.HTMLAnchorElement.prototype.click = realClick;
+    localStorage.removeItem('vault_api_url');
   }
 });
