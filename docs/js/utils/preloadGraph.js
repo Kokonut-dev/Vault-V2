@@ -19,6 +19,8 @@ export const APP_MODULES = [
   './components/videoPlayer.js',
   './components/miniPlayer.js',
   './components/seekPreview.js',
+  './utils/coverStyle.js',
+  './utils/turntableMath.js',
   './components/shortcutsPanel.js',
   './utils/constants.js',
   './app-extras.js',

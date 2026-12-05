@@ -900,8 +900,38 @@
 }
 .now-playing-art.is-record .np-record { opacity: 1; }
 
+/* ---- Album covers as records (Settings → Appearance; js/utils/coverStyle.js)
+   html[data-cover-style] = "record" or "spinning": the Now Playing cover and
+   the player-bar cover are picture discs all the time. "spinning" turns them
+   with a Web Animation of `rotate`, which adds to the hand's `transform`. */
+.mini-player-cover { transition: border-radius var(--dur-3) var(--ease-standard); }
+html[data-cover-style] .now-playing-art,
+html[data-cover-style] .mini-player-cover { border-radius: 50%; }
+html[data-cover-style] .np-record { opacity: 1; }
+html[data-cover-style] .now-playing-visualizer { opacity: 0; }
+html[data-cover-style] .now-playing-art { cursor: grab; }
+html[data-cover-style] .now-playing-art.is-scratching { cursor: grabbing; }
+html[data-cover-style="spinning"] .now-playing-art img,
+html[data-cover-style="spinning"] .mini-player-cover img { will-change: transform, rotate; }
+
+/* The small disc in the player bar: a bigger spindle and label, wider grooves. */
+.np-record-mini {
+  background:
+    radial-gradient(circle closest-side,
+      var(--bg-primary) 0 9%, rgba(0, 0, 0, 0.5) 9% 13%, transparent 13% 35%,
+      rgba(0, 0, 0, 0.24) 35% 39%, transparent 39% 93%, rgba(0, 0, 0, 0.45) 93%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 0 8px rgba(0, 0, 0, 0.35);
+}
+.np-record-mini::before {
+  background: repeating-radial-gradient(circle closest-side,
+    rgba(0, 0, 0, 0) 0 1.2px, rgba(0, 0, 0, 0.15) 1.2px 2.1px);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 39%, #000 41% 91%, transparent 93%);
+  mask: radial-gradient(circle closest-side, transparent 39%, #000 41% 91%, transparent 93%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .now-playing-art,
+  .mini-player-cover,
   .np-record,
   .now-playing-art.is-settling img { transition: none; }
 }

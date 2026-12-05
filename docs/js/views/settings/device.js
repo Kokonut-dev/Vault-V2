@@ -8,6 +8,7 @@ import { themeManager, THEME_META, themeSwatch } from '../../themes.js';
 import { getPrefs, setPrefs, resetPrefs } from '../../components/playbackPrefs.js';
 import { getMotionPreference, setMotionPreference, resolveMotion } from '../../utils/pageTransition.js';
 import { icon } from '../../utils/icons.js';
+import { getCoverStyle, setCoverStyle, spinAllowed } from '../../utils/coverStyle.js';
 import { section, group, row, switchRow, rangeControl, bindRange, flashStatus, el } from './ui.js';
 
 // ---------------------------------------------------------------------------
@@ -20,13 +21,19 @@ const MOTION_OPTIONS = [
   { id: 'off', label: 'Off', help: 'Pages swap instantly.' },
 ];
 
+const COVER_OPTIONS = [
+  { id: 'cover', label: 'Square', help: 'The album art as it comes.' },
+  { id: 'record', label: 'Record', help: 'The cover is a picture disc in Now Playing and the player bar.' },
+  { id: 'spinning', label: 'Spinning record', help: 'A picture disc that turns at 33⅓ rpm while music plays, and runs down when you pause.' },
+];
+
 export function appearanceSection() {
   const s = section({
     id: 'appearance',
     title: 'Appearance',
     iconName: 'palette',
     scope: 'device',
-    intro: 'Theme, surfaces and motion.',
+    intro: 'Theme, surfaces, motion and album covers.',
   });
 
   const theme = group('Theme');
@@ -83,7 +90,27 @@ export function appearanceSection() {
       </div>
     </div>`));
 
-  s.body.append(theme, surfaces, motion);
+  const coverPref = getCoverStyle();
+  const covers = group('Album covers');
+  covers.append(el(`
+    <div class="setting-row is-stacked" data-keywords="album cover art record vinyl turntable spin spinning disc round now playing">
+      <div class="setting-text">
+        <span class="setting-label" id="cover-style-label">Cover style</span>
+        <p class="setting-help" id="cover-style-help">How the cover looks in Now Playing and the player bar.</p>
+      </div>
+      <div class="setting-control">
+        <div class="segmented" role="radiogroup" aria-labelledby="cover-style-label" aria-describedby="cover-style-help">
+          ${COVER_OPTIONS.map(o => `
+            <label class="segmented-option">
+              <input type="radio" name="cover-style" value="${o.id}"${coverPref === o.id ? ' checked' : ''}>
+              <span>${o.label}</span>
+            </label>`).join('')}
+        </div>
+        <p class="setting-help cover-style-detail" aria-live="polite"></p>
+      </div>
+    </div>`));
+
+  s.body.append(theme, surfaces, motion, covers);
 
   // --- wiring
   s.querySelectorAll('[data-theme-option]').forEach(btn => {
@@ -108,12 +135,29 @@ export function appearanceSection() {
       ? `${o.help} Right now that means ${resolved === 'reduced' ? 'a gentle cross-fade' : 'full transitions'}.`
       : o.help;
   };
+  const coverDetail = s.querySelector('.cover-style-detail');
+  const describeCover = () => {
+    const chosen = getCoverStyle();
+    const o = COVER_OPTIONS.find(m => m.id === chosen);
+    coverDetail.textContent = chosen === 'spinning' && !spinAllowed()
+      ? `${o.help} Motion is reduced right now, so it stays still.`
+      : o.help;
+  };
   describe();
+  describeCover();
   s.querySelectorAll('input[name="motion-pref"]').forEach(radio => {
     radio.addEventListener('change', () => {
       setMotionPreference(radio.value);
       describe();
+      describeCover();
       flashStatus(s);
+    });
+  });
+  s.querySelectorAll('input[name="cover-style"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      setCoverStyle(radio.value);
+      describeCover();
+      flashStatus(s, `Covers: ${COVER_OPTIONS.find(o => o.id === radio.value)?.label || 'saved'}`);
     });
   });
   return s;

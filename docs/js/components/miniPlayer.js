@@ -8,6 +8,7 @@ import { setIcon } from '../utils/icons.js';
 import { toast } from './toast.js';
 import { attachSeekPreview } from './seekPreview.js';
 import { isSong, paintLikeButton } from '../utils/likes.js';
+import { initCoverStyle } from '../utils/coverStyle.js';
 
 export function initMiniPlayer() {
   const miniPlayer = document.getElementById('mini-player');
@@ -84,6 +85,11 @@ export function initMiniPlayer() {
     npArt.addEventListener('dragstart', (e) => e.preventDefault());
     openWatch.observe(nowPlaying, { attributes: true, attributeFilter: ['class'] });
   }
+  // Settings → Album covers: always a record (and maybe spinning).
+  initCoverStyle([
+    { box: npArt, img: nowPlayingImg },
+    { box: document.getElementById('mini-cover'), img: miniCoverImg },
+  ]);
   const npRepeatBtn = document.getElementById('np-repeat');
   
   function updateTrackInfo(item) {

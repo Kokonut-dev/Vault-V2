@@ -159,10 +159,12 @@ export function attachTurntable(art, firstDown = null) {
   art.dataset.turntable = 'on';
   const img = art.querySelector('img');
   if (img) img.draggable = false;
-  const grooves = document.createElement('div');
-  grooves.className = 'np-record';
-  grooves.setAttribute('aria-hidden', 'true');
-  art.appendChild(grooves);
+  if (!art.querySelector('.np-record')) { // index.html has one (Settings → Album covers uses it too)
+    const grooves = document.createElement('div');
+    grooves.className = 'np-record';
+    grooves.setAttribute('aria-hidden', 'true');
+    art.appendChild(grooves);
+  }
 
   // idle → pending (pressed) → hand (spinning) → motor (let go) → handing → idle
   let state = 'idle';
