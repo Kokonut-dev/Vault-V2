@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased] — Transfer download page redesign (branch `arena/18e5b07d-vault-v2`)
+
+### Changed
+- **The page a transfer link opens now looks like Vault.** It uses the same design as the sign-in screen: the dark room with a faint ambient light, one glass card, the Vault mark, Fraunces headings, Figtree text and the theme's flat accent button. It uses Vault's own colour tokens (`css/variables.css`) and fonts, so it follows your saved theme or the system's light/dark setting (Graphite or Stone on a new computer).
+  - **The package:** file name, size (measured in under 2.5 s, or left out on a huge library) and what's included, then a large **Download** button, how long the link still works, and “one complete download”.
+  - **Download help:** a callout explains “Insecure download blocked” → **Keep**, showing only the downloads shortcut for your platform (Ctrl+J, or ⌥⌘L on a Mac).
+  - **What's next:** keep Vault running on the other computer, then *Import from another Vault*.
+  - **After pressing Download:** the button shows “Starting download…” and briefly ignores repeat clicks, so a double click doesn't start two downloads. It also points to the downloads list.
+  - **An expired or used link:** the same card explains how to get a new link.
+  - **Strict CSP:** no inline styles or scripts. The page is a template (`server/views/transferPage.js`) with its own sheet and script (`docs/css/transfer-download.css`, `docs/js/transfer-download.js`). It still reads correctly without them.
+  - Checked in Chromium on desktop and phone sizes, in dark and light themes. Pressing Download on the page saved the complete package.
+
+---
+
 ## [Unreleased] — Transfer link opens a download page (branch `arena/81e227c7-vault-v2`)
 
 ### Fixed

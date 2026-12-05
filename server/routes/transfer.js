@@ -34,6 +34,7 @@ const { authMiddleware } = require('../middleware/auth');
 const { requireAdmin } = require('../middleware/requireAdmin');
 const { CONFIG_PATH } = require('../config');
 const logger = require('../utils/logger');
+const transferPage = require('../views/transferPage');
 
 const router = express.Router();
 const TICKET_TTL_MS = 2 * 60 * 60 * 1000;
@@ -209,58 +210,46 @@ function wantsPage(req) {
   return /\btext\/html\b/i.test(req.get('accept') || '');
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 function minutesLeft(expires) {
   const mins = Math.max(1, Math.round((expires - Date.now()) / 60000));
   if (mins < 60) return `${mins} min`;
   return mins % 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins / 60} h`;
 }
 
-function page(res, status, title, body) {
+function sendPage(res, status, html) {
   res.status(status).set({
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex, nofollow',
-  }).send(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Vault</title>
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #161719; color: #e8e8ea; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 34rem; margin: 2rem 1.25rem; padding: 2rem; background: #1f2023; border: 1px solid #2e3034; border-radius: 16px; }
-  h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
-  p { margin: .75rem 0; }
-  .meta { color: #a4a6ab; font-size: .92rem; word-break: break-word; }
-  .btn { display: inline-block; margin: 1rem 0 .5rem; padding: .8rem 1.4rem; border-radius: 10px; background: #e8e8ea; color: #161719; font-weight: 600; text-decoration: none; }
-  .btn:focus-visible { outline: 3px solid #7aa7ff; outline-offset: 3px; }
-  .help { margin-top: 1.25rem; padding: .9rem 1rem; border-radius: 10px; background: #26282c; font-size: .92rem; }
-  .help strong { color: #fff; }
-  kbd { padding: 0 .3rem; border: 1px solid #45484e; border-radius: 4px; font: inherit; font-size: .85em; }
-  .warn { color: #e9c46a; font-size: .88rem; }
-</style></head>
-<body><main>${body}</main></body></html>`);
+  }).send(html);
 }
 
 function goneResponse(req, res) {
-  const text = 'This download link has expired or was already used. Create a new one in Vault: Settings → Move to another server.';
-  if (!wantsPage(req)) return res.status(410).type('text/plain').send(text);
-  return page(res, 410, 'Link expired', `<h1>This link no longer works</h1>
-<p>It has expired (links work for 2 hours) or the package was already downloaded with it.</p>
-<p class="meta">Make a new one on the computer that runs Vault: <strong>Settings → Move to another server → Copy link</strong>. The new link only works while Vault is running there.</p>`);
+  if (!wantsPage(req)) {
+    return res.status(410).type('text/plain').send('This download link has expired or was already used. Create a new one in Vault: Settings → Move to another server.');
+  }
+  return sendPage(res, 410, transferPage.renderGonePage());
 }
 
-function landingPage(res, t, fileName) {
-  return page(res, 200, 'Download your Vault package', `<h1>Your Vault package</h1>
-<p class="meta">${escapeHtml(fileName)}<br>${t.media ? 'Everything: your media files, library and settings.' : 'Library and settings only (no media files).'}</p>
-<a class="btn" href="?download=1" download="${escapeHtml(fileName)}">Download</a>
-<p class="meta">Works for one complete download, for another ${minutesLeft(t.expires)}. Keep Vault running on the other computer until the download finishes. You can close this page once it shows in your downloads.</p>
-<div class="help">
-  <p><strong>Nothing happens when you press Download?</strong> Your browser held it back because this address starts with <code>http://</code>. That’s normal for a computer on your own network. Open the downloads list (<kbd>Ctrl</kbd>+<kbd>J</kbd>, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd> on a Mac), find <strong>Insecure download blocked</strong> and choose <strong>Keep</strong>.</p>
-</div>
-<p class="warn">This package contains your settings and sign-in details. Don’t share this link.</p>`);
+// The package size, for the page. Measuring stats every media file, so give
+// up after a moment on a huge library rather than keep the page waiting.
+const SIZE_TIMEOUT_MS = 2500;
+async function packageSize(media) {
+  let timer;
+  const measured = transfer.planExport({ includeMedia: media })
+    .then(({ entries }) => transfer.formatBytes(zip.layout(entries).totalBytes))
+    .catch(() => null);
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, SIZE_TIMEOUT_MS, null); });
+  try {
+    return await Promise.race([measured, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function landingPage(res, t, fileName) {
+  const size = await packageSize(t.media);
+  return sendPage(res, 200, transferPage.renderDownloadPage({ fileName, media: t.media, timeLeft: minutesLeft(t.expires), size }));
 }
 
 router.get('/download/:ticket', async (req, res) => {
