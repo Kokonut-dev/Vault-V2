@@ -24,6 +24,8 @@ globalThis.localStorage = dom.window.localStorage;
 globalThis.CustomEvent = dom.window.CustomEvent;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.MutationObserver = dom.window.MutationObserver;
+// Node 20 has no global navigator (store.js reads it); newer Nodes do.
+if (typeof globalThis.navigator === 'undefined') globalThis.navigator = dom.window.navigator;
 let frames = [];
 globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
 globalThis.cancelAnimationFrame = () => { frames = []; };
