@@ -1744,6 +1744,16 @@ class ApiClient {
     return this.request('/api/server/keep-awake', { method: 'PUT', body: { enabled } });
   }
 
+  /** What "Delete all data" deletes and keeps (admin). */
+  factoryResetPlan() {
+    return this.request('/api/server/factory-reset', { cache: false });
+  }
+
+  /** { password, totpCode?, confirm: 'DELETE' } — deletes on the next start, then restarts. */
+  factoryReset(body) {
+    return this.request('/api/server/factory-reset', { method: 'POST', body, retry: false });
+  }
+
   // --- Move to another server (/api/transfer) ---------------------------
   transferStatus() {
     return this.request('/api/transfer', { cache: false, dedupe: false, retry: false });

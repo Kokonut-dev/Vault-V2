@@ -8,6 +8,10 @@
   if (missing.length) { console.error(deps.explainMissing(missing)); process.exit(78); }
 }
 
+// Settings → Delete all data: wipe Vault's data (media files are kept) before
+// anything loads it into memory. First, so a pending import is dropped too.
+require('./services/factoryReset').applyPendingReset();
+
 // Finish an import from another Vault server (Settings → Move to another
 // server) before anything loads the old data into memory.
 require('./services/transferApply').applyPendingTransfer(__dirname);

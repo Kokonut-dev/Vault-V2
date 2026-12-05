@@ -1253,3 +1253,14 @@
 .ltv-source-empty { font-size: 13px; color: var(--text-secondary); }
 .ltv-source-editor { margin: 4px 0 12px; padding: 16px; border-radius: 12px; border: 1px solid rgba(var(--glass-tint), 0.14); }
 .ltv-source-form-title { margin: 0 0 8px; font-size: 15px; }
+
+/* Settings → Delete all data (views/settings/reset.js) */
+.reset-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.reset-list { margin: 6px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
+.reset-list ul { margin: 4px 0 0; padding-left: 18px; }
+.reset-list code, .reset-details code { overflow-wrap: anywhere; }
+.reset-details { margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+.reset-details ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; }
+.reset-form { display: grid; gap: 4px; }
+.reset-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.reset-report:not(:empty) { margin-top: 12px; }
