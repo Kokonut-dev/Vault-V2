@@ -213,10 +213,19 @@ test('export links opened in a browser show a download page first (http:// downl
     assert.equal(pageRes.status, 200);
     assert.match(pageRes.headers['content-type'], /^text\/html/);
     assert.equal(pageRes.headers['cache-control'], 'no-store');
-    assert.match(pageRes.text, /<a class="btn" href="\?download=1" download="Vault transfer - [^"]+ \(settings only\)\.zip">Download<\/a>/);
-    assert.match(pageRes.text, /Library and settings only/);
+    assert.match(pageRes.text, /<a class="txd-btn" id="txd-download" href="\?download=1" download="Vault transfer - [^"]+ \(settings only\)\.zip">/);
+    assert.match(pageRes.text, /Library and settings, no media files/);
+    assert.match(pageRes.text, /<p class="txd-file-meta">\d[\d.,]* (bytes|KB|MB|GB|TB) · /, 'shows the package size');
     assert.match(pageRes.text, /Insecure download blocked/);
-    assert.doesNotMatch(pageRes.text, /<script/i, 'no scripts: works under the server’s CSP');
+    assert.match(pageRes.text, /Link works for another (1 h \d+ min|2 h)/);
+    assert.match(pageRes.text, /Import from another Vault/);
+    // Strict-CSP friendly: no inline scripts, styles or handlers.
+    assert.doesNotMatch(pageRes.text, /<script>|<script(?![^>]*\bsrc=)|<style|\sstyle=|\son[a-z]+=/i);
+    // Everything it links exists in the client the server serves.
+    const docs = path.join(__dirname, '..', '..', 'docs');
+    const assets = [...pageRes.text.matchAll(/(?:href|src)="(\/[^"?]+)"/g)].map(m => m[1]);
+    assert.ok(assets.includes('/css/transfer-download.css') && assets.includes('/js/transfer-download.js') && assets.includes('/css/variables.css'));
+    for (const asset of assets) assert.ok(fs.existsSync(path.join(docs, asset)), `${asset} exists in docs/`);
     assert.equal(tickets.get(ticket).attempts, undefined);
 
     // The page’s button (a browser asking for HTML) gets the .zip.
@@ -230,7 +239,9 @@ test('export links opened in a browser show a download page first (http:// downl
     const gonePage = await get(link.body.url, BROWSER);
     assert.equal(gonePage.status, 410);
     assert.match(gonePage.headers['content-type'], /^text\/html/);
-    assert.match(gonePage.text, /no longer works/);
+    assert.match(gonePage.text, /This link no longer works/);
+    assert.match(gonePage.text, /Copy link/);
+    assert.doesNotMatch(gonePage.text, /txd-download/, 'no Download button on an expired link');
     const goneText = await get(link.body.url, '*/*');
     assert.equal(goneText.status, 410);
     assert.match(goneText.headers['content-type'], /^text\/plain/);
