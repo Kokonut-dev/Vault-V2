@@ -51,6 +51,24 @@ export function initMiniPlayer() {
   }));
   store.subscribe('eqEnabled', paintEq);
   paintEq();
+
+  // Easter egg: the cover in Now Playing spins like a record
+  // (components/turntable.js), loaded the first time it's touched.
+  const npArt = document.getElementById('now-playing-art');
+  let turntable = null;
+  let firstDown = null;
+  const wakeTurntable = (e) => {
+    if (e.type === 'pointerdown') firstDown = e;
+    if (turntable) return;
+    turntable = import('./turntable.js').then(({ attachTurntable }) => {
+      npArt.removeEventListener('pointerenter', wakeTurntable);
+      npArt.removeEventListener('pointerdown', wakeTurntable);
+      attachTurntable(npArt, firstDown);
+      firstDown = null;
+    }).catch(() => { turntable = null; });
+  };
+  npArt?.addEventListener('pointerenter', wakeTurntable);
+  npArt?.addEventListener('pointerdown', wakeTurntable);
   const npRepeatBtn = document.getElementById('np-repeat');
   
   function updateTrackInfo(item) {
