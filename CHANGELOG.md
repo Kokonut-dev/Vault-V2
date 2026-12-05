@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — Spin the record (branch `arena/963d72b7-vault-v2`)
+
+### Added
+- **Easter egg: the cover in Now Playing spins like a record.** Grab the album art and drag around it, and it turns into a picture disc under your hand (round, with grooves, a spindle and a light sheen that stays put while it turns).
+  - **Clockwise** plays forward and **anticlockwise really plays the music backwards**. How far you turn it is how far the music moves: one turn is 1.8 s, the speed of a 33⅓ rpm record. How fast you turn it is the playback speed, pitch included, like vinyl.
+  - **Hold it still** and it's silent. **Let go** and the motor brings it back up to speed (or to a stop if the track was paused). A flick keeps it spinning for a moment. Then the normal player carries on from that exact spot, and the cover turns on to upright and squares up again.
+  - **While you spin:** the clock, seek bar and lyrics follow the record. The play button doesn't flicker. Volume, mute and the EQ apply. Any control (play/pause, skip, seek) or a new track takes the record back at once.
+  - **How it works:** a media element can't play backwards, so while the record is in your hand the player pauses and the decoded track plays from an AudioWorklet (`docs/js/worklets/turntable-processor.js`) with a read head that moves at any speed in either direction. It uses Hermite interpolation, an anti-alias low-pass when sped up, and a DC blocker so stops don't thump. The gesture, motor and hand-over logic is in `docs/js/components/turntable.js` and `docs/js/utils/turntableMath.js`. The player side is in `audioPlayer.js` (`beginScratch` / `scratchPosition` / `endScratch`).
+  - **Cost:** nothing until someone grabs the cover. The code loads on first touch, and the track is downloaded and decoded on the first press (up to 20 min, 160 MB). Where it can't be decoded (converted formats like WMA/ALAC, podcasts on another host, browsers without AudioWorklet), spinning still moves the playhead and is heard when you let go.
+  - **Tests:** `server/test/turntable.test.js`. Run against a rising-scale track, spinning backwards gives falling notes and 2× gives an octave up. Checked in headless Chromium: turning anticlockwise at 1× gave falling notes that matched the expected scale.
+
+---
+
 ## [Unreleased] — Transfer download page redesign (branch `arena/18e5b07d-vault-v2`)
 
 ### Changed

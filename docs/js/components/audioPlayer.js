@@ -41,6 +41,10 @@ let unlockBound = false;
 let silenceMonitor = null;
 let analyserRequested = false;
 let explicitRate = null; // speed chosen from the player for the current item
+// The Now Playing turntable (components/turntable.js) has the record: the
+// element is paused underneath while it plays the track itself.
+let scratch = null;
+let scratchPause = false; // the pause() beginScratch made: not a user pause
 
 // The track that is playing (or starting): which start it belongs to, which
 // attempt (direct → converted), and the offset of a restarted conversion.
@@ -454,6 +458,7 @@ export function initAudioPlayer() {
 
   // Opening a film pauses the music instead of playing both at once.
   window.addEventListener('vault:video-opened', () => {
+    if (scratch) { cancelScratch({ resume: false }); store.set('isPlaying', false); }
     if (currentAudio && !currentAudio.paused) softPause();
   });
 
@@ -496,7 +501,125 @@ export function initAudioPlayer() {
       analyserRequested = true;
       graphNeedChanged();
     },
+    scratchHost,
+    scratchSource,
+    beginScratch,
+    scratchPosition,
+    endScratch,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Turntable hand-over (components/turntable.js). A media element can't play
+// backwards, so while the cover is being spun the element pauses and the
+// turntable plays the decoded track through the Web Audio graph instead.
+// ---------------------------------------------------------------------------
+
+/** The audio graph the turntable plays into (EQ → normaliser → analyser). */
+function scratchHost() {
+  initAudioContext();
+  if (!audioContext || !graphReady) return null;
+  if (audioContext.state !== 'running') audioContext.resume().catch(() => {});
+  return { context: audioContext, input: eqNodes[0] || gainNode };
+}
+
+/** What a press on the cover would spin, without touching playback yet (so
+ *  the turntable can start loading the track before the drag engages). */
+function scratchSource() {
+  if (!currentAudio || !currentPlay || isCrossfading || videoPlayerOpen()) return null;
+  const src = currentAudio.currentSrc || currentAudio.src;
+  const duration = mediaDuration();
+  if (!src || !duration) return null;
+  return { src, duration, decodable: !currentPlay.transcoded && graphSafe(src) };
+}
+
+/**
+ * The hand is on the record: pause the element without it counting as a
+ * pause (the play button stays as it is). Returns what the turntable needs,
+ * or null when there's nothing to spin (nothing loaded, a crossfade, a film).
+ */
+function beginScratch({ onCancel } = {}) {
+  if (scratch) return null;
+  if (!currentAudio || !currentPlay || isCrossfading || videoPlayerOpen()) return null;
+  const duration = mediaDuration();
+  if (!duration) return null;
+  // A soft pause that is fading out counts as paused already.
+  const wasPlaying = !currentAudio.paused && !isFadingOut();
+  cancelFade();
+  try { currentAudio.volume = targetVolume(); } catch {}
+  const time = mediaTime();
+  scratch = { pos: time, wasPlaying, onCancel };
+  if (!currentAudio.paused) {
+    scratchPause = true;
+    currentAudio.pause();
+  }
+  return { ...scratchSource(), item: currentPlay.item, wasPlaying, time, duration };
+}
+
+/** Where the record is now: the clock, seek bar and lyrics follow it. */
+function scratchPosition(seconds) {
+  if (!scratch) return;
+  const duration = mediaDuration();
+  scratch.pos = Math.max(0, Math.min(Number(seconds) || 0, duration || Infinity));
+  window.dispatchEvent(new CustomEvent('vault:timeupdate', {
+    detail: { currentTime: scratch.pos, duration, progress: duration ? Math.min(100, (scratch.pos / duration) * 100) : 0 },
+  }));
+}
+
+/**
+ * Hand the record back at `pos`. With `play`, the element starts muted and
+ * `onAudible(time)` runs the moment it is heard instead (the turntable
+ * re-syncs to `time` and fades itself out); without, it stays paused there.
+ */
+async function endScratch({ pos, play, onAudible } = {}) {
+  if (!scratch || !currentPlay) { scratch = null; return; }
+  const s = scratch;
+  s.pos = Math.max(0, Number(pos) || 0);
+  const play0 = currentPlay;
+  if (currentPlay.transcoded) {
+    // A converted stream restarts at the new spot (and plays when it does).
+    scratch = null;
+    const started = await startSource(currentPlay, { transcode: true, startAt: s.pos });
+    if (started && !play && play0 === currentPlay) currentAudio.pause();
+    onAudible?.(mediaTime());
+    return;
+  }
+  try { currentAudio.currentTime = s.pos; } catch {}
+  if (play) {
+    currentAudio.muted = true;
+    try {
+      await currentAudio.play();
+    } catch {
+      if (scratch === s) scratch = null;
+      currentAudio.muted = Boolean(store.get('isMuted'));
+      store.set('isPlaying', false);
+      onAudible?.(s.pos);
+      return;
+    }
+    if (scratch !== s || play0 !== currentPlay) return; // cancelled meanwhile
+    scratch = null;
+    onAudible?.(mediaTime());
+    currentAudio.muted = Boolean(store.get('isMuted'));
+  } else {
+    scratch = null;
+    store.set('isPlaying', false);
+  }
+  onTimeUpdate();
+}
+
+/** Something else needs the player (a control, a new track): the turntable
+ *  lets go at once and the element carries on from the record's position. */
+function cancelScratch({ resume = true } = {}) {
+  if (!scratch) return;
+  const s = scratch;
+  scratch = null;
+  try { s.onCancel?.(); } catch {}
+  if (!resume || !currentAudio) return;
+  if (!currentPlay?.transcoded) {
+    try { currentAudio.currentTime = s.pos; } catch {}
+  }
+  currentAudio.muted = Boolean(store.get('isMuted'));
+  if (s.wasPlaying && currentAudio.paused) currentAudio.play().catch(() => {});
 }
 
 function isSpoken(item) {
@@ -526,6 +649,7 @@ function resumePosition(item) {
 
 /** Position in the track, including the start offset of a converted stream. */
 function mediaTime() {
+  if (scratch) return scratch.pos;
   return (currentPlay?.offset || 0) + (currentAudio?.currentTime || 0);
 }
 
@@ -553,6 +677,7 @@ function seekTo(seconds) {
 
 function handleAction(action, percent) {
   if (!currentAudio) return;
+  cancelScratch(); // any control takes the record back first
   switch (action) {
     case 'playPause':
       if (!currentPlay) {
@@ -683,6 +808,7 @@ function stopCrossfade() {
  */
 export async function playItem(item, { forceTranscode = false, startAt = null } = {}) {
   if (!item) return;
+  cancelScratch({ resume: false });
   saveProgress(); // the track being left
   const seq = ++playSeq;
   explicitRate = null;
@@ -870,7 +996,7 @@ function saveProgress({ remote = true } = {}) {
 function onTimeUpdate() {
   // `timeupdate` fires ~4×/s, also in background tabs (requestAnimationFrame
   // doesn't, which used to freeze crossfade and history there).
-  if (!currentAudio || !currentPlay) return;
+  if (!currentAudio || !currentPlay || scratch) return;
   const duration = mediaDuration();
   const time = mediaTime();
   const progress = duration ? Math.min(100, (time / duration) * 100) : 0;
@@ -915,6 +1041,7 @@ function onPlay() {
 
 function onPause() {
   if (isCrossfading) return;
+  if (scratch || scratchPause) { scratchPause = false; return; } // the turntable has the record
   if (!currentAudio?.ended) saveProgress();
   store.set('isPlaying', false);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
