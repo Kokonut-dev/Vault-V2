@@ -4,9 +4,11 @@
  *   GET  /                    status of the running export/import + defaults
  *   GET  /summary?media=1     what a package would contain and how big it is
  *   POST /export-link         { media } → a download link (valid 2 hours)
- *   GET  /download/:ticket    the .zip itself, streamed (no auth header needed,
- *                             so it also works opened on another device);
- *                             used up by the first download that finishes
+ *   GET  /download/:ticket    in a browser: a page with a Download button;
+ *                             with ?download=1 (or a non-browser client): the
+ *                             .zip itself, streamed. No auth header needed, so
+ *                             it also works opened on another device; used up
+ *                             by the first download that finishes
  *   POST /export-folder       { dir, media } write the package as a folder
  *                             (e.g. straight onto a USB drive)
  *   POST /inspect             { source } read a package's manifest
@@ -179,7 +181,10 @@ router.post('/export-link', admin, (req, res) => {
   const media = req.body?.media !== false;
   tickets.set(ticket, { media, expires: now + TICKET_TTL_MS });
   res.json({
+    // Opened in a browser, `url` shows a page with a Download button (see
+    // /download/:ticket); `downloadUrl` is the .zip itself.
     url: `/api/transfer/download/${ticket}`,
+    downloadUrl: `/api/transfer/download/${ticket}?download=1`,
     expiresAt: new Date(now + TICKET_TTL_MS).toISOString(),
     fileName: `${transfer.packageName()}${media ? '' : ' (settings only)'}.zip`,
   });
@@ -190,11 +195,80 @@ function contentDisposition(name) {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+// A browser that opens the link (clicked in a chat app or an email, or pasted
+// into the address bar) gets a small page with a Download button instead of
+// the .zip straight away. Chromium browsers *silently* drop an http:// download
+// started from an https:// page (e.g. a link clicked in web mail or a chat):
+// the tab opens, closes, and nothing appears — not even "Keep". A page opened
+// from there is fine, and a download started from that (http://) page is held
+// back visibly at worst ("Insecure download blocked" → Keep).
+// `?download=1`, and clients that don't ask for HTML (curl, download
+// managers), get the .zip directly.
+function wantsPage(req) {
+  if (req.query.download !== undefined) return false;
+  return /\btext\/html\b/i.test(req.get('accept') || '');
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function minutesLeft(expires) {
+  const mins = Math.max(1, Math.round((expires - Date.now()) / 60000));
+  if (mins < 60) return `${mins} min`;
+  return mins % 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins / 60} h`;
+}
+
+function page(res, status, title, body) {
+  res.status(status).set({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+  }).send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)} · Vault</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #161719; color: #e8e8ea; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 34rem; margin: 2rem 1.25rem; padding: 2rem; background: #1f2023; border: 1px solid #2e3034; border-radius: 16px; }
+  h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
+  p { margin: .75rem 0; }
+  .meta { color: #a4a6ab; font-size: .92rem; word-break: break-word; }
+  .btn { display: inline-block; margin: 1rem 0 .5rem; padding: .8rem 1.4rem; border-radius: 10px; background: #e8e8ea; color: #161719; font-weight: 600; text-decoration: none; }
+  .btn:focus-visible { outline: 3px solid #7aa7ff; outline-offset: 3px; }
+  .help { margin-top: 1.25rem; padding: .9rem 1rem; border-radius: 10px; background: #26282c; font-size: .92rem; }
+  .help strong { color: #fff; }
+  kbd { padding: 0 .3rem; border: 1px solid #45484e; border-radius: 4px; font: inherit; font-size: .85em; }
+  .warn { color: #e9c46a; font-size: .88rem; }
+</style></head>
+<body><main>${body}</main></body></html>`);
+}
+
+function goneResponse(req, res) {
+  const text = 'This download link has expired or was already used. Create a new one in Vault: Settings → Move to another server.';
+  if (!wantsPage(req)) return res.status(410).type('text/plain').send(text);
+  return page(res, 410, 'Link expired', `<h1>This link no longer works</h1>
+<p>It has expired (links work for 2 hours) or the package was already downloaded with it.</p>
+<p class="meta">Make a new one on the computer that runs Vault: <strong>Settings → Move to another server → Copy link</strong>. The new link only works while Vault is running there.</p>`);
+}
+
+function landingPage(res, t, fileName) {
+  return page(res, 200, 'Download your Vault package', `<h1>Your Vault package</h1>
+<p class="meta">${escapeHtml(fileName)}<br>${t.media ? 'Everything: your media files, library and settings.' : 'Library and settings only (no media files).'}</p>
+<a class="btn" href="?download=1" download="${escapeHtml(fileName)}">Download</a>
+<p class="meta">Works for one complete download, for another ${minutesLeft(t.expires)}. Keep Vault running on the other computer until the download finishes. You can close this page once it shows in your downloads.</p>
+<div class="help">
+  <p><strong>Nothing happens when you press Download?</strong> Your browser held it back because this address starts with <code>http://</code>. That’s normal for a computer on your own network. Open the downloads list (<kbd>Ctrl</kbd>+<kbd>J</kbd>, or <kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd> on a Mac), find <strong>Insecure download blocked</strong> and choose <strong>Keep</strong>.</p>
+</div>
+<p class="warn">This package contains your settings and sign-in details. Don’t share this link.</p>`);
+}
+
 router.get('/download/:ticket', async (req, res) => {
   const t = tickets.get(req.params.ticket);
-  if (!t || t.expires < Date.now() || t.used || (t.attempts || 0) >= MAX_ATTEMPTS) {
-    res.status(410).type('text/plain').send('This download link has expired or was already used. Create a new one in Vault: Settings → Move to another server.');
-    return;
+  if (!t || t.expires < Date.now() || t.used || (t.attempts || 0) >= MAX_ATTEMPTS) return goneResponse(req, res);
+  if (wantsPage(req)) {
+    // Showing the page doesn't count as an attempt (link previews, reloads).
+    return landingPage(res, t, `${transfer.packageName()}${t.media ? '' : ' (settings only)'}.zip`);
   }
   // The package holds your library and settings, so a link is used up once a
   // download *finishes*. An attempt that stops early doesn't count: browsers
@@ -215,10 +289,7 @@ router.get('/download/:ticket', async (req, res) => {
     res.status(500).type('text/plain').send(`Couldn't prepare the download: ${err.message}`);
     return;
   }
-  if (t.used) { // another attempt finished while this one was preparing
-    res.status(410).type('text/plain').send('This download link was already used. Create a new one in Vault: Settings → Move to another server.');
-    return;
-  }
+  if (t.used) return goneResponse(req, res); // another attempt finished while this one was preparing
   const fileName = `${transfer.packageName()}${t.media ? '' : ' (settings only)'}.zip`;
   res.writeHead(200, {
     'Content-Type': 'application/zip',

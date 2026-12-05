@@ -190,6 +190,61 @@ test('export links: an attempt the browser drops (insecure-download block, then 
   }
 });
 
+test('export links opened in a browser show a download page first (http:// downloads from https:// pages are silently dropped)', async () => {
+  transferRouter._internals.access.needsSetup = () => false;
+  const original = transfer.planExport;
+  transfer.planExport = async () => ({ entries: [{ name: 'vault-transfer.json', data: Buffer.from('{}') }], manifest: {} });
+  const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+  const get = (urlPath, accept) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: urlPath, headers: accept ? { Accept: accept } : {} }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    }).on('error', reject);
+  });
+  const { tickets } = transferRouter._internals;
+  try {
+    const link = await call('POST', '/api/transfer/export-link', { body: { media: false }, token: tokenFor('default') });
+    assert.equal(link.body.downloadUrl, `${link.body.url}?download=1`);
+    const ticket = link.body.url.split('/').pop();
+
+    // A browser navigation gets the page, which doesn't use up an attempt.
+    const pageRes = await get(link.body.url, BROWSER);
+    assert.equal(pageRes.status, 200);
+    assert.match(pageRes.headers['content-type'], /^text\/html/);
+    assert.equal(pageRes.headers['cache-control'], 'no-store');
+    assert.match(pageRes.text, /<a class="btn" href="\?download=1" download="Vault transfer - [^"]+ \(settings only\)\.zip">Download<\/a>/);
+    assert.match(pageRes.text, /Library and settings only/);
+    assert.match(pageRes.text, /Insecure download blocked/);
+    assert.doesNotMatch(pageRes.text, /<script/i, 'no scripts: works under the server’s CSP');
+    assert.equal(tickets.get(ticket).attempts, undefined);
+
+    // The page’s button (a browser asking for HTML) gets the .zip.
+    const zipRes = await get(link.body.downloadUrl, BROWSER);
+    assert.equal(zipRes.status, 200);
+    assert.equal(zipRes.headers['content-type'], 'application/zip');
+    assert.match(zipRes.headers['content-disposition'], /^attachment;/);
+    assert.equal(tickets.get(ticket).used, true);
+
+    // Used up: browsers get a readable page, other clients plain text.
+    const gonePage = await get(link.body.url, BROWSER);
+    assert.equal(gonePage.status, 410);
+    assert.match(gonePage.headers['content-type'], /^text\/html/);
+    assert.match(gonePage.text, /no longer works/);
+    const goneText = await get(link.body.url, '*/*');
+    assert.equal(goneText.status, 410);
+    assert.match(goneText.headers['content-type'], /^text\/plain/);
+
+    // curl, wget and download managers still get the .zip from the plain link.
+    const other = await call('POST', '/api/transfer/export-link', { body: { media: false }, token: tokenFor('default') });
+    const direct = await get(other.body.url, '*/*');
+    assert.equal(direct.status, 200);
+    assert.equal(direct.headers['content-type'], 'application/zip');
+  } finally {
+    transfer.planExport = original;
+  }
+});
+
 test('import: admin only on a configured server, open in a new server’s setup wizard', async () => {
   transferRouter._internals.access.needsSetup = () => false;
   assert.equal((await call('POST', '/api/transfer/inspect', { body: { source: '/nope.zip' } })).status, 401);

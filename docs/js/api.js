@@ -1766,7 +1766,9 @@ class ApiClient {
   /** A short-lived link to the .zip — absolute, so it can be opened on another device. */
   async createTransferLink(media = true) {
     const res = await this.request('/api/transfer/export-link', { method: 'POST', body: { media }, retry: false });
-    return { ...res, url: `${this.baseUrl}${res.url}` };
+    // `url` opens a download page (what the copied link is for); `downloadUrl`
+    // is the .zip itself (older servers only send `url`, which was the .zip).
+    return { ...res, url: `${this.baseUrl}${res.url}`, downloadUrl: `${this.baseUrl}${res.downloadUrl || res.url}` };
   }
 
   exportTransferToFolder(dir, media = true) {
