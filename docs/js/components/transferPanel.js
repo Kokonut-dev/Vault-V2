@@ -313,6 +313,22 @@ export function mountImport(container, { setupMode = false } = {}) {
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)$/i;
 
 /**
+ * Browsers treat a download from a plain http:// address that isn't this
+ * computer as insecure: Chrome, Edge and Helium close the tab and park it as
+ * "Insecure download blocked" until you press Keep. The link survives that
+ * (only a finished download uses it up), so say where to look.
+ */
+export function insecureDownload(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'http:' && !LOOPBACK_HOST.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+const KEEP_HINT = 'If the tab closes and nothing seems to happen, your browser held the download back because the address starts with http:// (it says “Insecure download blocked”). Open its downloads list (Ctrl+J, or ⌥⌘L on a Mac) and press <strong>Keep</strong>. That’s expected on your home network, and the link still works.';
+
+/**
  * The copied link is opened on the *new* computer. When this page talks to
  * the server as localhost/127.0.0.1 (the desktop app, or a browser on the
  * server computer) that address would point at the new computer itself, so
@@ -417,7 +433,7 @@ export function mountExport(container) {
       document.body.append(a);
       a.click();
       a.remove();
-      report.innerHTML = `<p class="settings-callout is-info">${icon('download', { size: 15 })}<span>Your download has started (<strong>${escapeHtml(link.fileName)}</strong>). Keep Vault running until it finishes — your browser shows the progress.</span></p>`;
+      report.innerHTML = `<p class="settings-callout is-info">${icon('download', { size: 15 })}<span>Your download has started (<strong>${escapeHtml(link.fileName)}</strong>). Keep Vault running until it finishes — your browser shows the progress.${insecureDownload(link.url) ? ` ${KEEP_HINT}` : ''}</span></p>`;
     } catch (err) {
       report.innerHTML = `<p class="settings-callout is-error">${icon('alert-circle', { size: 15 })}<span>${escapeHtml(err.message)}</span></p>`;
     } finally {
@@ -440,6 +456,7 @@ export function mountExport(container) {
           <p>${lead}</p>
           ${localOnly ? `<p>Allow devices on your network (the server restarts), then press <strong>Copy link</strong> again. Or use <strong>Download</strong> / <strong>Save to a folder</strong> and carry the file over.</p>
           <p><button type="button" class="btn btn-secondary btn-sm" data-action="open-lan">${icon('wifi', { size: 14 })}<span>Allow devices on my network</span></button></p>` : ''}
+          ${!localOnly && insecureDownload(url) ? `<p>${icon('info', { size: 14, className: 'icon icon-inline' })} ${KEEP_HINT}</p>` : ''}
           <p>${icon('alert-triangle', { size: 14, className: 'icon icon-inline' })} It contains your settings and sign-in details — don’t send it to anyone else or post it anywhere.</p>
           <p><input class="form-input" readonly value="${escapeHtml(url)}" aria-label="Download link"></p>
         </div></div>`;

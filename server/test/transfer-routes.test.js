@@ -132,6 +132,64 @@ test('export links: admin only, expire, and stream a zip with an exact Content-L
   }
 });
 
+test('export links: an attempt the browser drops (insecure-download block, then Keep) can be retried; a finished download uses the link up', async () => {
+  transferRouter._internals.access.needsSetup = () => false;
+  const original = transfer.planExport;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-dl-'));
+  const film = path.join(tmp, 'Film.mkv');
+  const SIZE = 32 * 1024 * 1024; // bigger than the socket buffers, so the first attempt really stops midway
+  fs.writeFileSync(film, Buffer.alloc(SIZE, 3));
+  transfer.planExport = async () => ({
+    entries: [
+      { name: 'vault-transfer.json', data: Buffer.from('{"format":"vault-transfer","version":1}') },
+      { name: 'media/Movies/Film.mkv', size: SIZE, path: film, mtime: new Date() },
+    ],
+    manifest: {},
+  });
+  const { tickets, MAX_ATTEMPTS } = transferRouter._internals;
+  try {
+    const link = await call('POST', '/api/transfer/export-link', { body: { media: true }, token: tokenFor('default') });
+    const ticket = link.body.url.split('/').pop();
+
+    // Attempt 1: the browser reads the headers, then drops the connection.
+    const status = await new Promise((resolve, reject) => {
+      const req = http.get({ host: '127.0.0.1', port, path: link.body.url }, (res) => {
+        res.once('data', () => { req.destroy(); resolve(res.statusCode); });
+      });
+      req.on('error', (err) => (err.code === 'ECONNRESET' ? null : reject(err)));
+    });
+    assert.equal(status, 200);
+    for (let i = 0; i < 50 && tickets.get(ticket).attempts === 1 && !tickets.get(ticket).used; i++) await new Promise(r => setTimeout(r, 10));
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal(tickets.get(ticket).used, undefined, 'a dropped attempt doesn’t use the link up');
+
+    // HEAD checks don't count as attempts.
+    assert.equal((await call('HEAD', link.body.url)).status, 200);
+    assert.equal(tickets.get(ticket).attempts, 1);
+
+    // Attempt 2 ("Keep"): the whole file arrives.
+    const dl = await call('GET', link.body.url);
+    assert.equal(dl.status, 200);
+    assert.equal(dl.raw.length, Number(dl.headers['content-length']));
+    const file = path.join(tmp, 'dl.zip');
+    fs.writeFileSync(file, dl.raw);
+    const entries = await zip.listZip(file);
+    assert.equal(entries[1].size, SIZE);
+    assert.equal(tickets.get(ticket).used, true);
+
+    // Finished once: the link is used up.
+    assert.equal((await call('GET', link.body.url)).status, 410);
+
+    // Endless retries aren't allowed either.
+    const again = await call('POST', '/api/transfer/export-link', { body: { media: false }, token: tokenFor('default') });
+    tickets.get(again.body.url.split('/').pop()).attempts = MAX_ATTEMPTS;
+    assert.equal((await call('GET', again.body.url)).status, 410);
+  } finally {
+    transfer.planExport = original;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('import: admin only on a configured server, open in a new server’s setup wizard', async () => {
   transferRouter._internals.access.needsSetup = () => false;
   assert.equal((await call('POST', '/api/transfer/inspect', { body: { source: '/nope.zip' } })).status, 401);

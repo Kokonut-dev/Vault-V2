@@ -146,6 +146,14 @@ test('a copied link never points at localhost — it uses this computer’s netw
   remoteStatus = lanStatus(true, []);
   assert.equal((await linkForAnotherDevice(`http://127.0.0.1:4000${path}`)).localOnly, true);
 
+  // Which links browsers block as insecure downloads (and need "Keep").
+  const { insecureDownload } = await import(docs('components', 'transferPanel.js'));
+  assert.equal(insecureDownload(`http://192.168.1.20:4000${path}`), true);
+  assert.equal(insecureDownload(`http://vault.local:4000${path}`), true);
+  assert.equal(insecureDownload(`http://127.0.0.1:4000${path}`), false);
+  assert.equal(insecureDownload(`http://localhost:4000${path}`), false);
+  assert.equal(insecureDownload(`https://192.168.1.20:4000${path}`), false);
+
   // Status unavailable: keep the link rather than fail.
   remoteStatus = null;
   assert.deepEqual(await linkForAnotherDevice(`http://127.0.0.1:4000${path}`), { url: `http://127.0.0.1:4000${path}` });
@@ -168,6 +176,7 @@ test('Copy link on the server computer copies the network address, or explains w
     assert.equal(clipboard, 'http://192.168.1.20:4000/api/transfer/download/abc123abc123abc123abc123');
     assert.equal(box.querySelector('#tx-report input').value, clipboard);
     assert.match(box.querySelector('#tx-report').textContent, /Link copied\./);
+    assert.match(box.querySelector('#tx-report').textContent, /Insecure download blocked|press Keep/, 'explains the browser’s http:// download block');
     assert.equal(box.querySelector('#tx-report [data-action="open-lan"]'), null);
 
     remoteStatus = lanStatus(false, []);
@@ -175,6 +184,7 @@ test('Copy link on the server computer copies the network address, or explains w
     await tick(40);
     const report = box.querySelector('#tx-report');
     assert.match(report.textContent, /only works on this computer/);
+    assert.doesNotMatch(report.textContent, /press Keep/);
     assert.ok(report.querySelector('.settings-callout.is-warn'));
     assert.ok(report.querySelector('[data-action="open-lan"]'), 'offers to open Vault to the network');
     assert.equal(box.querySelector('#tx-copy-link').disabled, false);
