@@ -1,7 +1,8 @@
 /**
- * Liquid glass: the player bar and the search box bend what's behind their
- * edges like a thick glass slab, split it into a faint colour fringe
- * (chromatic aberration) and catch a highlight along the top.
+ * Liquid glass: the player bar and the search box are a clear glass lens.
+ * The whole surface magnifies and bends what's behind it, the edge bends it
+ * hardest (like the rounded rim of a thick slab), the bend splits into a faint
+ * colour fringe (chromatic aberration), and a highlight runs along the top.
  *
  * Two states, so it costs nothing at rest:
  *   - At rest it's an image. A highlight/rim picture (drawn once per shape)
@@ -9,23 +10,32 @@
  *     had. No SVG filter runs.
  *   - While something moves (the page scrolls under the bar, the bar slides
  *     in, the search box opens or grows, the pointer moves over it) the
- *     backdrop goes through an SVG filter: a capsule normal map drives three
- *     feDisplacementMaps, one per colour channel at slightly different
- *     strengths, so the edge refracts with a fringe. The middle keeps the
- *     usual frosted blur, so text stays readable. The strength ramps up, and
- *     back down to exactly zero before the filter is removed, so going back to
- *     rest is seamless.
+ *     backdrop goes through an SVG filter. The displacement map is a lens
+ *     across the whole surface (two stretched ramps, one per axis) plus the
+ *     capsule normal map of the rim. It drives three feDisplacementMaps, one
+ *     per colour channel at slightly different strengths, so the bend gets a
+ *     fringe that grows towards the edge. The blur cross-fades to the clear,
+ *     refracted backdrop as the strength ramps up. It ramps back down to the
+ *     blur, and to exactly zero bend, before the filter is removed, so going
+ *     back to rest is seamless.
  *
- * Both images are 9-slice: the corners are drawn once per radius and bezel,
- * and the edges stretch. A resize only moves the filter's tiles; nothing is
- * redrawn. The refraction needs a Chromium browser (backdrop-filter with an
- * SVG url()). Elsewhere you get the at-rest look, which is just the image.
+ * Nothing is redrawn on a resize. The ramps stretch, the rim map is 9-slice
+ * (corners drawn once per radius and bezel, edges stretched), and the
+ * amplitudes are filter attributes. The refraction needs a Chromium browser
+ * (backdrop-filter with an SVG url()). Elsewhere you get the at-rest look,
+ * which is just the image.
  */
 import { store } from '../store.js';
 
 export const IDLE_MS = 350;   // this long without movement counts as at rest
 export const RAMP_UP_MS = 160;
 export const RAMP_DOWN_MS = 280;
+/**
+ * The furthest a sample may move (px). The map has 8 bits, so a bigger reach
+ * means coarser steps (seams in the lens). And GPUs choke on very large
+ * displacement scales: at 2× zoom, scale 200 crashed a renderer.
+ */
+export const MAX_REACH = 40;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 // ---------------------------------------------------------------------------
@@ -54,18 +64,10 @@ export function roundedRectField(px, py, w, h, r) {
 /** How strongly the slab bends light, 0..1 across the bezel (t = 0 at the edge). */
 export const lensProfile = (t) => (t >= 1 || t < 0 ? 0 : (1 - t) * (1 - t));
 
-/** Where the sharp, refracted rim shows instead of the frosted middle. */
-export function rimMask(t) {
-  if (t <= 0.55) return 1;
-  if (t >= 1) return 0;
-  const u = (t - 0.55) / 0.45;
-  return 1 - u * u * (3 - 2 * u);
-}
-
 /**
  * The normal map for a (2S+1)² rounded square; its corners and middle row
  * and column are the 9 slices. R/G = where to sample from (128 = here; the
- * rim samples inwards), B = the rim mask.
+ * rim samples inwards).
  */
 export function buildDisplacementMap(S, radius, bezel) {
   const n = 2 * S + 1;
@@ -79,7 +81,7 @@ export function buildDisplacementMap(S, radius, bezel) {
       const m = f.dist < 0 ? 0 : lensProfile(t);
       data[o] = 128 - 127 * f.nx * m;
       data[o + 1] = 128 - 127 * f.ny * m;
-      data[o + 2] = f.dist < 0 ? 0 : 255 * rimMask(t);
+      data[o + 2] = 0;
       data[o + 3] = 255;
     }
   }
@@ -123,6 +125,27 @@ export function buildRimImage(S, radius, bezel, k = 1) {
   return { size: n, data };
 }
 
+/**
+ * The lens across the whole surface, along one axis: u = -1 at one edge, 0 in
+ * the middle, 1 at the other edge. Mostly an even magnification, bending a
+ * little harder towards the edges, like a dome.
+ */
+export const lensRamp = (u) => 0.6 * u + 0.4 * u * u * u;
+
+/**
+ * The ramp as an image, n px long and 1 px across (stretched over the element).
+ * Horizontal: R samples towards the middle (255 at the left edge, 0 at the
+ * right). Vertical: the same in G. The other channel stays neutral (128).
+ */
+export function buildLensRamp(n = 256, vertical = false) {
+  const data = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = Math.round(128 - 127 * lensRamp((i + 0.5) / (n / 2) - 1));
+    data.set(vertical ? [128, v, 0, 255] : [v, 128, 0, 255], i * 4);
+  }
+  return vertical ? { width: 1, height: n, data } : { width: n, height: 1, data };
+}
+
 /** Where the 9 slices of the map go for a w×h element (tile size S). */
 export function sliceLayout(w, h, S) {
   const s = Math.max(1, Math.min(S, Math.floor(w / 2), Math.floor(h / 2)));
@@ -140,14 +163,14 @@ export function sliceLayout(w, h, S) {
 
 const imageCache = new Map();
 
-function toDataUrl({ size, data }, crop = null) {
+function toDataUrl({ size, width = size, height = size, data }, crop = null) {
   if (typeof document === 'undefined') return '';
   const full = document.createElement('canvas');
-  full.width = size;
-  full.height = size;
+  full.width = width;
+  full.height = height;
   const ctx = full.getContext?.('2d');
   if (!ctx) return '';
-  ctx.putImageData(new ImageData(data, size, size), 0, 0);
+  ctx.putImageData(new ImageData(data, width, height), 0, 0);
   if (!crop) return full.toDataURL('image/png');
   const [x, y, w, h] = crop;
   const part = document.createElement('canvas');
@@ -168,7 +191,13 @@ function shapeImages(S, radius, bezel, k) {
   };
   const tiles = {};
   for (const [name, crop] of Object.entries(slices)) tiles[name] = toDataUrl(map, crop);
-  const images = { tiles, rim: toDataUrl(buildRimImage(S, radius, bezel, k)), rimSlice: S * k, size: n };
+  if (!imageCache.has('ramps')) {
+    imageCache.set('ramps', { x: toDataUrl(buildLensRamp(256, false)), y: toDataUrl(buildLensRamp(256, true)) });
+  }
+  const images = {
+    tiles, ramps: imageCache.get('ramps'),
+    rim: toDataUrl(buildRimImage(S, radius, bezel, k)), rimSlice: S * k, size: n,
+  };
   imageCache.set(key, images);
   return images;
 }
@@ -222,9 +251,39 @@ const CHANNEL = {
   B: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0',
 };
 
+const MID = 128 / 255; // a neutral map value: no displacement
+const VEIL_NONE = '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0';
+
+/** out = in·(1−a) + colour·a, as an feColorMatrix. */
+export function veilMatrix([r, g, b], a) {
+  const k = (1 - a).toFixed(3);
+  const c = (v) => ((v / 255) * a).toFixed(4);
+  return `${k} 0 0 0 ${c(r)}  0 ${k} 0 0 ${c(g)}  0 0 ${k} 0 ${c(b)}  0 0 0 1 0`;
+}
+
+/** Scale a map's R and/or G around neutral by `amp` (an feFuncR/G pair). */
+function ampNode(parent, inName, result, channels) {
+  const ct = svg('feComponentTransfer', { in: inName, result }, parent);
+  const funcs = {};
+  for (const c of channels) funcs[c] = svg(`feFunc${c}`, { type: 'linear', slope: 1, intercept: 0 }, ct);
+  return funcs;
+}
+const setAmp = (funcs, amp) => {
+  for (const fn of Object.values(funcs)) {
+    fn.setAttribute('slope', amp.toFixed(4));
+    fn.setAttribute('intercept', (MID * (1 - amp)).toFixed(4));
+  }
+};
+/** a + b around neutral: the two displacements add up. */
+const addMaps = (parent, a, b, result) => svg('feComposite', {
+  in: a, in2: b, operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: (-MID).toFixed(5), result,
+}, parent);
+
 /**
- * The filter: frosted middle (the usual blur), and a sharp rim refracted
- * through the normal map, one displacement per colour channel.
+ * The filter. Map = whole-surface lens (stretched X and Y ramps) + the rim's
+ * normal map, each scaled to its share of the displacement. Then one
+ * displacement per colour channel (the fringe), and a cross-fade from the
+ * blur to that clear, bent backdrop.
  */
 function buildFilter(id, images) {
   const f = svg('filter', {
@@ -237,38 +296,46 @@ function buildFilter(id, images) {
   for (const name of Object.keys(images.tiles)) {
     tiles[name] = svg('feImage', { href: images.tiles[name], preserveAspectRatio: 'none', result: `t-${name}` }, f);
   }
-  const merge = svg('feMerge', { result: 'map' }, f);
+  const merge = svg('feMerge', { result: 'rim0' }, f);
   svg('feMergeNode', { in: 'flat' }, merge);
   for (const name of Object.keys(tiles)) svg('feMergeNode', { in: `t-${name}` }, merge);
+  const amp = { rim: ampNode(f, 'rim0', 'rim', ['R', 'G']) };
+  const ramps = {
+    x: svg('feImage', { href: images.ramps.x, preserveAspectRatio: 'none', x: 0, y: 0, result: 'rx0' }, f),
+    y: svg('feImage', { href: images.ramps.y, preserveAspectRatio: 'none', x: 0, y: 0, result: 'ry0' }, f),
+  };
+  amp.x = ampNode(f, 'rx0', 'rx', ['R']);
+  amp.y = ampNode(f, 'ry0', 'ry', ['G']);
+  addMaps(f, 'rx', 'ry', 'lens');
+  addMaps(f, 'lens', 'rim', 'map');
   const disp = {};
   for (const c of ['R', 'G', 'B']) {
     disp[c] = svg('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: 0, xChannelSelector: 'R', yChannelSelector: 'G', result: `d${c}` }, f);
     svg('feColorMatrix', { in: `d${c}`, type: 'matrix', values: CHANNEL[c], result: `c${c}` }, f);
   }
   svg('feBlend', { in: 'cR', in2: 'cG', mode: 'screen', result: 'cRG' }, f);
-  svg('feBlend', { in: 'cRG', in2: 'cB', mode: 'screen', result: 'sharp' }, f);
-  svg('feColorMatrix', { in: 'map', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'mask0' }, f);
-  const ct = svg('feComponentTransfer', { in: 'mask0', result: 'mask' }, f);
-  const slope = svg('feFuncA', { type: 'linear', slope: 0, intercept: 0 }, ct);
-  svg('feComposite', { in: 'sharp', in2: 'mask', operator: 'in', result: 'rim' }, f);
+  svg('feBlend', { in: 'cRG', in2: 'cB', mode: 'screen', result: 'bent' }, f);
+  // A veil of the page colour over the clear image, so the title and buttons
+  // stay readable over a busy page (the blur did that at rest).
+  const veil = svg('feColorMatrix', { in: 'bent', type: 'matrix', values: VEIL_NONE, result: 'clear' }, f);
   const blur = svg('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 0, edgeMode: 'duplicate', result: 'soft' }, f);
-  const out = svg('feMerge', {}, f);
-  svg('feMergeNode', { in: 'soft' }, out);
-  svg('feMergeNode', { in: 'rim' }, out);
-  return { filter: f, tiles, disp, slope, blur };
+  const fade = svg('feComposite', { in: 'clear', in2: 'soft', operator: 'arithmetic', k1: 0, k2: 0, k3: 1, k4: 0 }, f);
+  return { filter: f, tiles, ramps, amp, disp, blur, fade, veil };
 }
 
 /**
- * Make `el` liquid glass.
+ * Make `el` liquid glass. The blur and the veil (how much of the page colour
+ * covers the clear lens) come from CSS: .lg-probe in glass.css.
  *   bezel        width of the curved edge (px)
- *   scale        how far the edge pulls the backdrop (px at full strength)
- *   aberration   fringe: blue bends this much more, red this much less
+ *   bend         how far the edge pulls the backdrop in (px at full strength)
+ *   magnify      the lens across the whole surface (0.06 = about 6% larger)
+ *   fringe       colour fringe where the bend is strongest (px either way)
  *   wakeOnScroll the page scrolling under it counts as movement
  *   isVisible    () => boolean; no live filter while it's hidden
  */
 export function attachLiquidGlass(el, opts = {}) {
   if (!el || el._liquidGlass) return el?._liquidGlass || null;
-  const o = { bezel: 16, scale: 34, aberration: 0.14, wakeOnScroll: false, isVisible: () => true, ...opts };
+  const o = { bezel: 16, bend: 17, magnify: 0.06, fringe: 2.5, wakeOnScroll: false, isVisible: () => true, ...opts };
   const id = `lg-${++nextId}`;
   const refract = canRefract();
   let parts = null;      // filter nodes, when refracting
@@ -281,16 +348,25 @@ export function attachLiquidGlass(el, opts = {}) {
   let lastMotion = 0;
   let idleTimer = 0;
   let size = { w: 0, h: 0 };
+  let reach = 0;         // px: the furthest any channel of the map moves a sample
+  let blurPx = 0;        // the at-rest blur, which the filter fades out of
   let ro = null;
 
   const radiusOf = () => Math.max(0, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0));
-  const blurOf = () => {
+  /** The theme's blur and veil, from CSS (.lg-probe in glass.css). */
+  const probeTheme = () => {
     const probe = document.createElement('span');
     probe.className = 'lg-probe';
     el.appendChild(probe);
-    const px = parseFloat(getComputedStyle(probe).width); // layout px: unaffected by an opening scale()
+    const cs = getComputedStyle(probe);
+    const px = parseFloat(cs.width); // layout px: unaffected by an opening scale()
+    const rgb = (cs.color.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+    const a = parseFloat(cs.opacity);
     probe.remove();
-    return Number.isFinite(px) ? px : 0;
+    return {
+      blur: Number.isFinite(px) ? px : 0,
+      veil: rgb.length === 3 && a > 0 && a < 1 ? veilMatrix(rgb, a) : VEIL_NONE,
+    };
   };
 
   function layout() {
@@ -309,16 +385,40 @@ export function attachLiquidGlass(el, opts = {}) {
       node.setAttribute('width', Math.max(0, tw));
       node.setAttribute('height', Math.max(0, th));
     }
+    for (const node of Object.values(parts.ramps)) {
+      node.setAttribute('width', w);
+      node.setAttribute('height', h);
+    }
+    // Px each part moves a sample at most; the map holds them as shares of
+    // the largest total, so 8 bits go as far as they can.
+    let lensX = o.magnify * w / 2;
+    let lensY = o.magnify * h / 2;
+    const bend = Math.min(o.bend, MAX_REACH / 2);
+    const lensMax = Math.max(lensX, lensY);
+    if (lensMax + bend > MAX_REACH) { // a wide surface: magnify a little less
+      const k = (MAX_REACH - bend) / lensMax;
+      lensX *= k;
+      lensY *= k;
+    }
+    reach = Math.max(1, Math.max(lensX, lensY) + bend);
+    setAmp(parts.amp.x, lensX / reach);
+    setAmp(parts.amp.y, lensY / reach);
+    setAmp(parts.amp.rim, bend / reach);
+    paintStrength();
   }
 
   function paintStrength() {
     if (!parts) return;
     const s = strength;
-    const a = o.aberration;
-    parts.disp.R.setAttribute('scale', (o.scale * s * (1 - a)).toFixed(2));
-    parts.disp.G.setAttribute('scale', (o.scale * s).toFixed(2));
-    parts.disp.B.setAttribute('scale', (o.scale * s * (1 + a)).toFixed(2));
-    parts.slope.setAttribute('slope', s.toFixed(3));
+    const a = Math.min(0.3, o.fringe / reach); // the fringe grows with the bend
+    const scale = 2 * reach * s;               // map 0..255 → ±reach px
+    parts.disp.R.setAttribute('scale', (scale * (1 - a)).toFixed(2));
+    parts.disp.G.setAttribute('scale', scale.toFixed(2));
+    parts.disp.B.setAttribute('scale', (scale * (1 + a)).toFixed(2));
+    // Blur → clear as it ramps up (and back as it ramps down).
+    parts.fade.setAttribute('k2', s.toFixed(3));
+    parts.fade.setAttribute('k3', (1 - s).toFixed(3));
+    parts.blur.setAttribute('stdDeviation', (s >= 1 ? 0 : blurPx).toFixed(2)); // fully clear: no blur to pay for
   }
 
   function frame(now) {
@@ -339,7 +439,10 @@ export function attachLiquidGlass(el, opts = {}) {
     target = value;
     if (value > 0 && !el.classList.contains('lg-live')) {
       layout();
-      parts.blur.setAttribute('stdDeviation', blurOf().toFixed(2));
+      const theme = probeTheme();
+      blurPx = theme.blur;
+      parts.veil.setAttribute('values', theme.veil);
+      paintStrength(); // starts exactly at the at-rest blur
       el.classList.add('lg-live');
     }
     if (!raf && strength !== target) {

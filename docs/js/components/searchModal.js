@@ -53,11 +53,12 @@ export class SearchModal {
     `;
     document.body.appendChild(backdrop);
     this.container = backdrop;
-    // Liquid glass: the edge refracts while the box opens, grows or the
-    // pointer moves over it; at rest it's a picture.
+    // Liquid glass: the box is a clear lens while it opens, grows or the
+    // pointer moves over it; at rest it's a picture over the blur.
     attachLiquidGlass(backdrop.querySelector('.search-modal'), {
       bezel: 18,
-      scale: 38,
+      bend: 19,
+      magnify: 0.05,
       isVisible: () => backdrop.classList.contains('active'),
     });
   }

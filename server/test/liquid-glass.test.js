@@ -1,12 +1,17 @@
 /**
- * Liquid glass on the player bar and the search box:
- *   - the capsule normal map: neutral in the middle, sampling inwards at the
- *     rim, a rim mask for where it's sharp; the highlight is brightest at the top,
- *   - 9-slice tiles cover the surface exactly, so a resize redraws nothing,
+ * Liquid glass on the player bar and the search box, a clear lens over the
+ * whole surface:
+ *   - the lens ramps magnify towards the middle along each axis; the capsule
+ *     normal map is neutral in the middle and samples inwards at the rim; the
+ *     highlight is brightest at the top,
+ *   - 9-slice tiles cover the surface exactly and the ramps stretch, so a
+ *     resize redraws nothing; the total reach is capped,
  *   - only Chromium refracts (backdrop-filter with an SVG url()),
  *   - at rest there's no filter (just the picture and the usual blur); moving
- *     ramps the refraction up, three channels at different strengths, and it
- *     ramps back to zero before the filter comes off,
+ *     ramps the refraction up (three channels at different strengths) and
+ *     fades the blur out to clear; it ramps back to blur and zero bend before
+ *     the filter comes off,
+ *   - the veil of page colour over the clear lens,
  *   - the setting, reduced transparency and hidden surfaces turn it off,
  *   - it's wired into the player bar, search, the stylesheet and Settings.
  */
@@ -48,7 +53,7 @@ Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true,
 
 const mod = (rel) => import(pathToFileURL(path.join(DOCS, 'js', rel)).href);
 
-test('the capsule map: still in the middle, the rim samples inwards, the mask marks the sharp rim', async () => {
+test('the rim map: still in the middle, the rim samples inwards', async () => {
   const lg = await mod('utils/liquidGlass.js');
   const f = lg.roundedRectField(1, 32, 200, 64, 20); // left edge, middle height
   assert.ok(Math.abs(f.dist - 1) < 1e-9 && f.nx === -1 && f.ny === 0);
@@ -57,20 +62,44 @@ test('the capsule map: still in the middle, the rim samples inwards, the mask ma
   assert.equal(lg.lensProfile(0), 1);
   assert.equal(lg.lensProfile(1), 0);
   assert.ok(lg.lensProfile(0.3) > lg.lensProfile(0.6), 'strongest at the edge');
-  assert.equal(lg.rimMask(0.2), 1);
-  assert.equal(lg.rimMask(1), 0);
 
   const S = 20;
   const { size, data } = lg.buildDisplacementMap(S, 20, 16);
   assert.equal(size, 41);
   const px = (x, y) => Array.from(data.slice((y * size + x) * 4, (y * size + x) * 4 + 4));
-  assert.deepEqual(px(S, S), [128, 128, 0, 255], 'middle: no displacement, frosted');
+  assert.deepEqual(px(S, S), [128, 128, 0, 255], 'middle: no displacement from the rim');
   const left = px(0, S), top = px(S, 0), right = px(size - 1, S), bottom = px(S, size - 1);
   assert.ok(left[0] > 200 && left[1] === 128, 'left edge samples to the right (inwards)');
   assert.ok(right[0] < 60, 'right edge samples to the left');
   assert.ok(top[1] > 200 && top[0] === 128, 'top edge samples downwards');
   assert.ok(bottom[1] < 60, 'bottom edge samples upwards');
-  assert.equal(left[2], 255, 'the rim is sharp');
+});
+
+test('the lens across the whole surface: magnifies towards the middle, bends harder at the edges', async () => {
+  const lg = await mod('utils/liquidGlass.js');
+  assert.equal(lg.lensRamp(0), 0);
+  assert.equal(lg.lensRamp(1), 1);
+  assert.equal(lg.lensRamp(-1), -1);
+  assert.ok(lg.lensRamp(0.5) < 0.5 && lg.lensRamp(0.5) > 0.25, 'mostly even, steeper towards the edge');
+  const x = lg.buildLensRamp(256, false);
+  assert.deepEqual([x.width, x.height], [256, 1]);
+  const R = (i) => x.data[i * 4];
+  assert.ok(R(0) > 250 && R(255) < 6, 'left edge samples rightwards, right edge leftwards');
+  assert.ok(Math.abs(R(127) - 128) <= 1 && Math.abs(R(128) - 128) <= 1, 'still in the middle');
+  for (let i = 1; i < 256; i++) assert.ok(R(i) <= R(i - 1), 'smooth: no reversals');
+  assert.ok(x.data.every((v, i) => i % 4 !== 1 || v === 128), 'horizontal ramp leaves G neutral');
+  const y = lg.buildLensRamp(256, true);
+  assert.deepEqual([y.width, y.height], [1, 256]);
+  assert.ok(y.data[1] > 250 && y.data[255 * 4 + 1] < 6, 'top samples downwards');
+  assert.ok(y.data.every((v, i) => i % 4 !== 0 || v === 128), 'vertical ramp leaves R neutral');
+});
+
+test('the veil: page colour over the clear lens', async () => {
+  const lg = await mod('utils/liquidGlass.js');
+  const m = lg.veilMatrix([22, 23, 25], 0.5).trim().split(/\s+/).map(Number);
+  assert.equal(m.length, 20);
+  assert.deepEqual([m[0], m[6], m[12], m[18]], [0.5, 0.5, 0.5, 1], 'half the image, alpha kept');
+  assert.ok(Math.abs(m[4] - (22 / 255) * 0.5) < 1e-3 && Math.abs(m[14] - (25 / 255) * 0.5) < 1e-3, 'plus half the colour');
 });
 
 test('the highlight picture: brightest along the top edge, nothing outside the corner', async () => {
@@ -125,7 +154,7 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   el.append(child);
   document.body.append(el);
   let visible = true;
-  const g = lg.attachLiquidGlass(el, { bezel: 16, scale: 34, wakeOnScroll: true, isVisible: () => visible });
+  const g = lg.attachLiquidGlass(el, { bezel: 16, bend: 17, magnify: 0.06, wakeOnScroll: true, isVisible: () => visible });
 
   assert.ok(el.classList.contains('lg-on'), 'the picture is on');
   assert.ok(el.style.getPropertyValue('--lg-rim').startsWith('url("data:image/png'), 'highlight picture');
@@ -134,8 +163,18 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   assert.ok(filter && filter.closest('svg.lg-defs'), 'one SVG filter, kept aside');
   assert.equal(filter.getAttribute('color-interpolation-filters'), 'sRGB', 'exact displacement (no linearRGB shift)');
   assert.equal(filter.getAttribute('width'), '780');
-  assert.equal(filter.querySelectorAll('feImage').length, 8, '9-slice map (8 tiles + flat middle)');
+  assert.equal(filter.querySelectorAll('feImage').length, 10, '9-slice rim (8 tiles + flat middle) + 2 lens ramps');
+  const rampX = filter.querySelector('feImage[result="rx0"]');
+  assert.deepEqual([rampX.getAttribute('width'), rampX.getAttribute('height'), rampX.getAttribute('preserveAspectRatio')], ['780', '64', 'none'], 'the ramps stretch over the bar');
+  // 780 wide × 6% → 23.4 px of lens + 17 px of rim = 40.4 > 40: capped.
+  const slope = (res, c) => Number(filter.querySelector(`feComponentTransfer[result="${res}"] feFunc${c}`).getAttribute('slope'));
+  assert.ok(Math.abs(slope('rim', 'R') - 17 / 40) < 1e-3, 'rim share of the reach');
+  assert.ok(Math.abs(slope('rx', 'R') - 23 / 40) < 1e-3, 'lens share, magnifying a little less to fit');
+  assert.ok(slope('ry', 'G') < 0.05, 'across the height the lens is small');
   const scales = () => [...filter.querySelectorAll('feDisplacementMap')].map(d => Number(d.getAttribute('scale')));
+  const fade = filter.lastElementChild;
+  const blur = filter.querySelector('feGaussianBlur');
+  assert.equal(fade.getAttribute('operator'), 'arithmetic');
   assert.deepEqual(scales(), [0, 0, 0]);
 
   // The page scrolls under the bar.
@@ -143,16 +182,21 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   assert.ok(el.classList.contains('lg-live'), 'moving: the filter is on');
   tick(16); tick(16);
   const mid = scales();
-  assert.ok(mid[1] > 0 && mid[1] < 34, 'ramping up');
+  assert.ok(mid[1] > 0 && mid[1] < 80, 'ramping up');
+  const k2 = Number(fade.getAttribute('k2'));
+  assert.ok(k2 > 0 && k2 < 1 && Math.abs(k2 + Number(fade.getAttribute('k3')) - 1) < 1e-3, 'blur fading to clear');
   for (let i = 0; i < 20; i++) tick(16);
   const [r, gr, b] = scales();
-  assert.equal(gr, 34);
+  assert.equal(gr, 2 * lg.MAX_REACH, 'map 0..255 → ±40 px');
   assert.ok(r < gr && gr < b, 'blue bends most, red least: the colour fringe');
+  assert.ok(Math.abs((b - gr) / 2 - 2.5) < 0.01 && Math.abs((gr - r) / 2 - 2.5) < 0.01, 'the fringe is ±2.5 px where the bend is strongest (displacement = scale / 2)');
+  assert.deepEqual([fade.getAttribute('k2'), fade.getAttribute('k3'), blur.getAttribute('stdDeviation')], ['1.000', '0.000', '0.00'], 'fully clear: no blur left to pay for');
 
   // Stops moving: back to zero, then the filter comes off.
   await flushTimers(lg.IDLE_MS + 20);
   for (let i = 0; i < 30; i++) tick(16);
   assert.deepEqual(scales(), [0, 0, 0]);
+  assert.equal(fade.getAttribute('k3'), '1.000', 'back to the blur before the filter comes off');
   assert.equal(el.classList.contains('lg-live'), false, 'at rest again: just the picture');
 
   // A progress bar animating inside isn't movement; the bar's own slide is.
@@ -174,6 +218,8 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   ros.at(-1).cb([]);
   assert.equal(filter.getAttribute('width'), '600');
   assert.equal(filter.querySelector('feImage[result="t-br"]').getAttribute('x'), String(600 - 16)); // tile = max(radius, bezel); jsdom has no radius
+  assert.equal(rampX.getAttribute('width'), '600');
+  assert.ok(Math.abs(slope('rx', 'R') - 18 / 35) < 1e-3, '600 × 6% = 18 px of lens, under the cap now');
   await flushTimers(lg.IDLE_MS + 20);
   for (let i = 0; i < 30; i++) tick(16);
 
@@ -213,7 +259,16 @@ test('wired in: player bar, search, stylesheet and Settings', () => {
   const css = read('css/glass.css');
   assert.match(css, /\.lg-on\.lg-live \{\s*backdrop-filter: var\(--lg-url\) saturate\(190%\)/);
   assert.match(css, /\.lg-on::after \{[^}]*border-image: var\(--lg-rim/);
-  assert.match(css, /\.mini-player \{ --lg-blur: calc\(var\(--glass-blur-effective\) \+ 12px\); \}/, 'same blur as the bar at rest');
+  assert.match(css, /\.mini-player \{ --lg-blur: calc\(var\(--glass-blur-effective\) \+ 12px\); --lg-veil: 0\.55; \}/, 'same blur as the bar at rest, and a veil over the clear lens');
+  assert.match(css, /\.search-modal \{ --lg-blur: [^;]+; --lg-veil: 0; \}/, 'search is already dimmed behind');
+  assert.match(css, /\.lg-probe \{[^}]*color: var\(--bg-primary\);[^}]*opacity: var\(--lg-veil/, 'the veil is the page colour');
+  // The overlay behind search must not be a backdrop root (no backdrop-filter
+  // and no fading opacity on it), or the lens sees only its dim colour.
+  const root = css.match(/\.search-modal-backdrop:has\(> \.search-modal\.lg-on\) \{([^}]*)\}/)[1];
+  assert.match(root, /opacity: 1;/);
+  assert.match(root, /backdrop-filter: none;/);
+  assert.match(css, /\.search-modal-backdrop:has\(> \.search-modal\.lg-on\)::before \{[^}]*backdrop-filter: blur\(3px\)/, 'its blur moved to a layer inside');
+  assert.match(css, /\.search-modal-backdrop\.active > \.search-modal\.lg-on \{ opacity: 1; \}/, 'the box fades by itself');
   assert.ok(read('css/vault.css').includes('lg-live'), 'vault.css rebuilt');
   assert.match(read('css/accessibility.css'), /prefers-reduced-transparency[\s\S]*\.mini-player[\s\S]*backdrop-filter: none !important/, 'reduced transparency still wins');
   assert.match(read('js/components/miniPlayer.js'), /attachLiquidGlass\(miniPlayer, \{[\s\S]*wakeOnScroll: true/);

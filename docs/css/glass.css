@@ -175,14 +175,16 @@
 }
 
 /* ---------- Liquid glass (js/utils/liquidGlass.js) ----------
-   The player bar and the search box: the edge bends what's behind it, with a
-   colour fringe and a highlight along the top.
+   The player bar and the search box: a clear lens that magnifies and bends
+   what's behind it, hardest at the edge, with a colour fringe and a highlight
+   along the top.
    .lg-on    at rest. The highlight/rim is a picture (9-slice border-image on
              ::after), and the backdrop keeps its plain blur. No filter runs.
    .lg-live  while something moves. The backdrop goes through the SVG filter
-             (--lg-url), which also does the blur, then saturate as before. */
-.mini-player { --lg-blur: calc(var(--glass-blur-effective) + 12px); }
-.search-modal { --lg-blur: calc(var(--glass-blur-effective) + 14px); }
+             (--lg-url), which fades from the blur to clear and back, then
+             saturate as before. */
+.mini-player { --lg-blur: calc(var(--glass-blur-effective) + 12px); --lg-veil: 0.55; }
+.search-modal { --lg-blur: calc(var(--glass-blur-effective) + 14px); --lg-veil: 0; } /* already dimmed behind */
 
 .lg-on::after {
   content: "";
@@ -196,39 +198,59 @@
   backdrop-filter: var(--lg-url) saturate(190%);
   -webkit-backdrop-filter: var(--lg-url) saturate(190%);
 }
+/* Read by liquidGlass.js when it goes live: width = the at-rest blur it fades
+   out of; color/opacity = the veil of page colour over the clear lens, so
+   the title and buttons stay readable over a busy page. */
 .lg-probe {
   position: absolute;
   width: var(--lg-blur, 0px);
   height: 0;
+  color: var(--bg-primary);
+  opacity: var(--lg-veil, 0.45);
   visibility: hidden;
   pointer-events: none;
 }
 .lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* The search box is solid so results stay readable: with liquid glass only its
-   edge turns clear (the refracting rim), and the middle stays solid. */
-.search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.06); }
+/* The search box gets the same lens over its whole surface. Its tint keeps
+   the results readable while it's clear. */
+.search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.1); }
 [data-theme="light"] .search-modal.glass.lg-on,
 [data-theme="warm"] .search-modal.glass.lg-on,
-[data-theme="white"] .search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.62); }
-.search-modal.lg-on::before {
+[data-theme="white"] .search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.55); }
+
+/* Behind the search box the page was blurred 14px, leaving the lens nothing
+   to bend. With liquid glass it's only softened; the dimming stays.
+   The overlay must not be a "backdrop root" (backdrop-filter, or opacity
+   below 1, on an ancestor), or the box would only see the overlay's
+   see-through dim colour instead of the page. So the blur sits on a layer
+   inside it, and instead of the overlay fading, its colour, that layer and
+   the box fade separately. */
+.search-modal-backdrop:has(> .search-modal.lg-on) {
+  opacity: 1;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color var(--duration-normal) var(--ease-out);
+}
+.search-modal-backdrop.active:has(> .search-modal.lg-on) { background: var(--overlay); }
+.search-modal-backdrop:has(> .search-modal.lg-on)::before {
   content: "";
   position: absolute;
-  inset: calc(var(--lg-bezel, 16px) * 0.7);
-  z-index: -1;
-  border-radius: calc(var(--radius-xl) - var(--lg-bezel, 16px) * 0.7);
-  background: var(--surface-elevated);
-  box-shadow: 0 0 10px 1px var(--surface-elevated); /* feathered: no hard frame */
-  pointer-events: none;
-}
-
-/* Behind the search box the page was blurred 14px, leaving the rim nothing
-   to bend. With liquid glass it's only softened; the dimming stays. */
-.search-modal-backdrop:has(> .search-modal.lg-on) {
+  inset: 0;
   backdrop-filter: blur(3px) saturate(140%);
   -webkit-backdrop-filter: blur(3px) saturate(140%);
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--ease-out);
+  pointer-events: none;
 }
+.search-modal-backdrop.active:has(> .search-modal.lg-on)::before { opacity: 1; }
+.search-modal.lg-on {
+  opacity: 0;
+  transition: transform var(--duration-normal) var(--ease-out), opacity var(--duration-normal) var(--ease-out);
+}
+.search-modal-backdrop.active > .search-modal.lg-on { opacity: 1; }
 
 @media (forced-colors: active) {
-  .lg-on::after, .lg-on::before { display: none; }
+  .lg-on::after { display: none; }
 }
