@@ -173,3 +173,62 @@
 [data-theme="white"] .media-card.glass:hover {
   background: rgba(255, 255, 255, 0.9);
 }
+
+/* ---------- Liquid glass (js/utils/liquidGlass.js) ----------
+   The player bar and the search box: the edge bends what's behind it, with a
+   colour fringe and a highlight along the top.
+   .lg-on    at rest. The highlight/rim is a picture (9-slice border-image on
+             ::after), and the backdrop keeps its plain blur. No filter runs.
+   .lg-live  while something moves. The backdrop goes through the SVG filter
+             (--lg-url), which also does the blur, then saturate as before. */
+.mini-player { --lg-blur: calc(var(--glass-blur-effective) + 12px); }
+.search-modal { --lg-blur: calc(var(--glass-blur-effective) + 14px); }
+
+.lg-on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: var(--lg-rim-width, 0px) solid transparent;
+  border-image: var(--lg-rim, none) var(--lg-rim-slice, 0) / var(--lg-rim-width, 0px) stretch;
+}
+.lg-on.lg-live {
+  backdrop-filter: var(--lg-url) saturate(190%);
+  -webkit-backdrop-filter: var(--lg-url) saturate(190%);
+}
+.lg-probe {
+  position: absolute;
+  width: var(--lg-blur, 0px);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* The search box is solid so results stay readable: with liquid glass only its
+   edge turns clear (the refracting rim), and the middle stays solid. */
+.search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.06); }
+[data-theme="light"] .search-modal.glass.lg-on,
+[data-theme="warm"] .search-modal.glass.lg-on,
+[data-theme="white"] .search-modal.glass.lg-on { background: rgba(var(--glass-tint), 0.62); }
+.search-modal.lg-on::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--lg-bezel, 16px) * 0.7);
+  z-index: -1;
+  border-radius: calc(var(--radius-xl) - var(--lg-bezel, 16px) * 0.7);
+  background: var(--surface-elevated);
+  box-shadow: 0 0 10px 1px var(--surface-elevated); /* feathered: no hard frame */
+  pointer-events: none;
+}
+
+/* Behind the search box the page was blurred 14px, leaving the rim nothing
+   to bend. With liquid glass it's only softened; the dimming stays. */
+.search-modal-backdrop:has(> .search-modal.lg-on) {
+  backdrop-filter: blur(3px) saturate(140%);
+  -webkit-backdrop-filter: blur(3px) saturate(140%);
+}
+
+@media (forced-colors: active) {
+  .lg-on::after, .lg-on::before { display: none; }
+}
