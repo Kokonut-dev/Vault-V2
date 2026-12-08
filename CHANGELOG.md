@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — Liquid glass: a clear lens over the whole surface (branch `arena/7ccf718b-vault-v2`)
+
+### Changed
+- **The player bar and the search box are now a clear lens over their whole surface, not just at the edge.** While something moves, the page behind them is sharp and slightly magnified across the whole surface (about 6%, a little more towards the edges, like a dome). The curved edge still bends it hardest, with the colour fringe and the highlight along the top.
+  - **At rest it's unchanged:** the highlight picture over the normal blur, with no filter running. When movement starts, the blur fades into the clear lens over 160 ms, and it fades back about 350 ms after things stop.
+  - **Readable:** a veil of the page colour covers the clear lens on the player bar (55%), so the title and buttons stay readable over busy covers. The search box doesn't need one, because the page behind it is already dimmed.
+  - **How it works:** the displacement map is now two stretched lens ramps (one per axis) added to the rim's 9-slice normal map. Each part is scaled by `feComponentTransfer` to its share of the total reach, so a resize still redraws nothing. The total reach is capped at 40 px (`MAX_REACH`): the map has 8 bits, so more reach would mean visible steps, and very large displacement scales crashed a GPU renderer in testing. The fringe is a fixed ±2.5 px where the bend is strongest.
+
+### Fixed
+- **The search box's glass could not see the page behind it.** The overlay behind it had its own `backdrop-filter` and faded with `opacity`, and either one makes it a "backdrop root" in Chromium. The box then only saw the overlay's see-through dim colour, which also caused the hazy light-theme rim. With liquid glass on, the overlay's 3 px blur now sits on a layer inside it, and the overlay colour, that layer and the box fade separately. At rest the search box is now properly frosted, and the lens bends the real page while it opens.
+
+---
+
 ## [Unreleased] — Liquid glass on the player bar and search (branch `arena/7eb183dd-vault-v2`)
 
 ### Added

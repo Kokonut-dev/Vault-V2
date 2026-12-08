@@ -34,7 +34,8 @@
 // Fraunces, delight.js tap animations).
 // v25: Favourites merged into Liked Songs, new Liked cover, queue panel.
 // v38: liquid glass on the player bar and search (js/utils/liquidGlass.js, glass.css).
-const CACHE_NAME = 'vault-v2-shell-v38';
+// v39: liquid glass is a clear lens over the whole bar and search box.
+const CACHE_NAME = 'vault-v2-shell-v39';
 // Media the user saved with "Download for offline" (docs/js/app-extras.js).
 const OFFLINE_CACHE = 'vault-offline';
 const BASE_PATH = '/Vault-V2';
