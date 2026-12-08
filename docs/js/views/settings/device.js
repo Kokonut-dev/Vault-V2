@@ -9,6 +9,7 @@ import { getPrefs, setPrefs, resetPrefs } from '../../components/playbackPrefs.j
 import { getMotionPreference, setMotionPreference, resolveMotion } from '../../utils/pageTransition.js';
 import { icon } from '../../utils/icons.js';
 import { getCoverStyle, setCoverStyle, spinAllowed } from '../../utils/coverStyle.js';
+import { canRefract } from '../../utils/liquidGlass.js';
 import { section, group, row, switchRow, rangeControl, bindRange, flashStatus, el } from './ui.js';
 
 // ---------------------------------------------------------------------------
@@ -68,6 +69,15 @@ export function appearanceSection() {
       keywords: 'grain noise texture film',
       control: rangeControl({ id: 'grain-slider', min: 0, max: 100, value: store.get('grainIntensity'), unit: '%' }),
     }),
+    switchRow({
+      id: 'liquid-glass-toggle',
+      label: 'Liquid glass',
+      help: canRefract()
+        ? 'The player bar and search bend what’s behind their edges, with a colour fringe and a highlight. The bending only runs while something moves; at rest it’s a still image.'
+        : 'The player bar and search get a glass rim and highlight. The bending of what’s behind them needs a Chromium browser (Chrome, Edge, Brave, Opera).',
+      checked: store.get('liquidGlass') !== false,
+      keywords: 'liquid glass refraction lens distortion chromatic aberration highlight edge bend',
+    }),
   );
 
   const pref = getMotionPreference();
@@ -125,6 +135,10 @@ export function appearanceSection() {
   bindRange(s, 'glass-slider', { format: v => `${v}%`, onInput: v => themeManager.setGlassIntensity(v) });
   bindRange(s, 'grain-slider', { format: v => `${v}%`, onInput: v => themeManager.setGrainIntensity(v) });
   ['glass-slider', 'grain-slider'].forEach(id => s.querySelector(`#${id}`).addEventListener('change', () => flashStatus(s)));
+  s.querySelector('#liquid-glass-toggle').addEventListener('change', e => {
+    store.set('liquidGlass', e.target.checked, true);
+    flashStatus(s, e.target.checked ? 'Liquid glass on' : 'Liquid glass off');
+  });
 
   const detail = s.querySelector('.motion-detail');
   const describe = () => {

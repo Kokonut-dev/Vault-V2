@@ -8,6 +8,7 @@ import { router } from '../router.js';
 import { createFocusTrap } from '../utils/focusTrap.js';
 import { icon } from '../utils/icons.js';
 import { likeButton } from '../utils/likes.js';
+import { attachLiquidGlass } from '../utils/liquidGlass.js';
 
 export class SearchModal {
   constructor() {
@@ -52,6 +53,13 @@ export class SearchModal {
     `;
     document.body.appendChild(backdrop);
     this.container = backdrop;
+    // Liquid glass: the edge refracts while the box opens, grows or the
+    // pointer moves over it; at rest it's a picture.
+    attachLiquidGlass(backdrop.querySelector('.search-modal'), {
+      bezel: 18,
+      scale: 38,
+      isVisible: () => backdrop.classList.contains('active'),
+    });
   }
 
   bindEvents() {

@@ -9,6 +9,7 @@ import { toast } from './toast.js';
 import { attachSeekPreview } from './seekPreview.js';
 import { isSong, paintLikeButton } from '../utils/likes.js';
 import { initCoverStyle } from '../utils/coverStyle.js';
+import { attachLiquidGlass } from '../utils/liquidGlass.js';
 
 export function initMiniPlayer() {
   const miniPlayer = document.getElementById('mini-player');
@@ -85,6 +86,15 @@ export function initMiniPlayer() {
     npArt.addEventListener('dragstart', (e) => e.preventDefault());
     openWatch.observe(nowPlaying, { attributes: true, attributeFilter: ['class'] });
   }
+  // Liquid glass: the bar's edge bends the page scrolling under it (only
+  // while something moves; at rest it's a picture).
+  attachLiquidGlass(miniPlayer, {
+    bezel: 16,
+    scale: 34,
+    wakeOnScroll: true,
+    isVisible: () => miniPlayer.classList.contains('active') && miniPlayer.offsetWidth > 0,
+  });
+
   // Settings → Album covers: always a record (and maybe spinning).
   initCoverStyle([
     { box: npArt, img: nowPlayingImg },

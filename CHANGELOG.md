@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased] — Liquid glass on the player bar and search (branch `arena/7eb183dd-vault-v2`)
+
+### Added
+- **The player bar and the search box (Alt/⌘+Space) are now liquid glass.** The edge acts like a curved lens: it bends the page behind it inwards, with a slight colour fringe (blue bends more than red) and a bright highlight along the top. The middle keeps the usual frosted blur.
+  - **Still when nothing moves.** The live refraction only runs while something is moving: the page scrolling under the bar, a route change, the bar sliding in, the search box opening, the pointer moving over it, or a resize. It fades in over 160 ms, and 350 ms after the movement stops it fades out over 280 ms. At rest the surface is just a pre-drawn highlight picture over the normal blur, with no filter running.
+  - **Settings → Appearance → Surfaces → Liquid glass** turns it off (`vault_liquid_glass`). It also turns off with reduced transparency or high-contrast (forced colours), and the surfaces stay solid as before.
+  - **Browsers:** full refraction needs Chromium (Chrome, Edge, Brave, Opera, Helium…), because only Chromium applies an SVG filter as a `backdrop-filter`. Firefox and Safari get the highlight and the normal blur, and the setting says so.
+  - **Search:** while the search box is open, the page behind it is blurred by 3 px instead of 14 px, so the rim has something to refract. In light themes the box is more opaque so the text stays readable.
+  - **How it works:** `docs/js/utils/liquidGlass.js` draws a capsule normal map once per shape (a canvas turned into a data URL), cut into 9 slices. A resize only moves the tiles, so nothing gets redrawn. The SVG filter puts the slices together with `feImage`, runs one `feDisplacementMap` per colour channel and combines them with screen blends. It keeps the result only on the rim (the map's blue channel) and puts it over an `feGaussianBlur` for the middle. It uses `color-interpolation-filters="sRGB"` so the neutral value 128 doesn't shift anything.
+  - **Tests:** `server/test/liquid-glass.test.js`. Checked in headless Chromium in dark and light themes: no filter at rest, the filter during scroll and opening, back to rest after the idle time, and no page errors.
+  - **Service worker** cache bumped to `vault-v2-shell-v38`.
+
+---
+
 ## [Unreleased] — Album covers as records (branch `arena/654ddd47-vault-v2`)
 
 ### Added

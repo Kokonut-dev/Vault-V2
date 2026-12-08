@@ -78,6 +78,8 @@ class Store {
       glassIntensity: safeInt('vault_glass', 12),
       grainIntensity: safeInt('vault_grain', 8),
       sidebarCollapsed: localStorage.getItem('vault_sidebar_collapsed') === 'true',
+      // Liquid glass on the player bar and search (utils/liquidGlass.js).
+      liquidGlass: localStorage.getItem('vault_liquid_glass') !== 'false',
       // Album covers in the player: 'cover' | 'record' | 'spinning' (utils/coverStyle.js).
       coverStyle: localStorage.getItem('vault_cover_style') || 'cover',
       sidebarSectionsCollapsed: safeParse('vault_sidebar_sections_collapsed', {}),
@@ -151,6 +153,7 @@ class Store {
       sidebarCollapsed: 'vault_sidebar_collapsed',
       sidebarSectionsCollapsed: 'vault_sidebar_sections_collapsed',
       coverStyle: 'vault_cover_style',
+      liquidGlass: 'vault_liquid_glass',
     };
 
     const storageKey = persistMap[key];
