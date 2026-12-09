@@ -86,13 +86,12 @@ export function initMiniPlayer() {
     npArt.addEventListener('dragstart', (e) => e.preventDefault());
     openWatch.observe(nowPlaying, { attributes: true, attributeFilter: ['class'] });
   }
-  // Liquid glass: the whole bar is a clear lens over the page scrolling under
-  // it (only while something moves; at rest it's a picture over the blur).
+  // Liquid glass: the whole bar is a clear lens over the page under it,
+  // whenever it's showing.
   attachLiquidGlass(miniPlayer, {
     bezel: 16,
     bend: 17,
     magnify: 0.06,
-    wakeOnScroll: true,
     isVisible: () => miniPlayer.classList.contains('active') && miniPlayer.offsetWidth > 0,
   });
 

@@ -7,10 +7,9 @@
  *   - 9-slice tiles cover the surface exactly and the ramps stretch, so a
  *     resize redraws nothing; the total reach is capped,
  *   - only Chromium refracts (backdrop-filter with an SVG url()),
- *   - at rest there's no filter (just the picture and the usual blur); moving
- *     ramps the refraction up (three channels at different strengths) and
- *     fades the blur out to clear; it ramps back to blur and zero bend before
- *     the filter comes off,
+ *   - whenever it's showing it refracts (three channels at different
+ *     strengths), fading in from the blur; when it hides it ramps back to blur
+ *     and zero bend and the filter comes off; scrolling costs nothing,
  *   - the veil of page colour over the clear lens,
  *   - the setting, reduced transparency and hidden surfaces turn it off,
  *   - it's wired into the player bar, search, the stylesheet and Settings.
@@ -32,6 +31,7 @@ globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
 globalThis.CustomEvent = window.CustomEvent;
 globalThis.HTMLElement = window.HTMLElement;
+globalThis.MutationObserver = window.MutationObserver;
 globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 // A canvas that "draws" (jsdom has none): enough for the images to exist.
 globalThis.ImageData = class { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } };
@@ -137,28 +137,27 @@ test('only Chromium refracts; others get the picture only', async () => {
   supportsUrl = true;
 });
 
-test('at rest a picture, moving refracts: ramps up, three channels, ramps to zero, filter off', async () => {
+test('a lens whenever it shows: fades in from the blur, three channels, off while hidden', async () => {
   const { store } = await mod('store.js');
   const lg = await mod('utils/liquidGlass.js');
   let now = 1000;
   globalThis.performance.now = () => now;
   const tick = (ms) => { now += ms; const f = frames; frames = []; f.forEach(fn => fn(now)); };
-  const flushTimers = async (ms) => { now += ms; await new Promise(r => setTimeout(r, ms)); };
+  const settle = () => { for (let i = 0; i < 30; i++) tick(16); };
+  const mutations = () => new Promise(r => setTimeout(r, 0)); // MutationObserver callbacks
 
   const el = document.createElement('div');
-  el.className = 'mini-player';
+  el.className = 'mini-player active';
   let width = 780;
   Object.defineProperty(el, 'offsetWidth', { get: () => width });
   Object.defineProperty(el, 'offsetHeight', { value: 64 });
   const child = document.createElement('div');
   el.append(child);
   document.body.append(el);
-  let visible = true;
-  const g = lg.attachLiquidGlass(el, { bezel: 16, bend: 17, magnify: 0.06, wakeOnScroll: true, isVisible: () => visible });
+  const g = lg.attachLiquidGlass(el, { bezel: 16, bend: 17, magnify: 0.06, isVisible: () => el.classList.contains('active') });
 
-  assert.ok(el.classList.contains('lg-on'), 'the picture is on');
+  assert.ok(el.classList.contains('lg-on'), 'the highlight picture is on');
   assert.ok(el.style.getPropertyValue('--lg-rim').startsWith('url("data:image/png'), 'highlight picture');
-  assert.equal(el.classList.contains('lg-live'), false, 'no filter at rest');
   const filter = document.getElementById(el.style.getPropertyValue('--lg-url').slice(5, -1));
   assert.ok(filter && filter.closest('svg.lg-defs'), 'one SVG filter, kept aside');
   assert.equal(filter.getAttribute('color-interpolation-filters'), 'sRGB', 'exact displacement (no linearRGB shift)');
@@ -175,43 +174,45 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   const fade = filter.lastElementChild;
   const blur = filter.querySelector('feGaussianBlur');
   assert.equal(fade.getAttribute('operator'), 'arithmetic');
-  assert.deepEqual(scales(), [0, 0, 0]);
 
-  // The page scrolls under the bar.
-  document.dispatchEvent(new window.Event('scroll'));
-  assert.ok(el.classList.contains('lg-live'), 'moving: the filter is on');
+  // Showing: the filter is on straight away and fades in from the blur.
+  assert.ok(el.classList.contains('lg-live'), 'showing: the lens is on, no movement needed');
   tick(16); tick(16);
   const mid = scales();
   assert.ok(mid[1] > 0 && mid[1] < 80, 'ramping up');
   const k2 = Number(fade.getAttribute('k2'));
   assert.ok(k2 > 0 && k2 < 1 && Math.abs(k2 + Number(fade.getAttribute('k3')) - 1) < 1e-3, 'blur fading to clear');
-  for (let i = 0; i < 20; i++) tick(16);
+  settle();
   const [r, gr, b] = scales();
   assert.equal(gr, 2 * lg.MAX_REACH, 'map 0..255 → ±40 px');
   assert.ok(r < gr && gr < b, 'blue bends most, red least: the colour fringe');
   assert.ok(Math.abs((b - gr) / 2 - 2.5) < 0.01 && Math.abs((gr - r) / 2 - 2.5) < 0.01, 'the fringe is ±2.5 px where the bend is strongest (displacement = scale / 2)');
   assert.deepEqual([fade.getAttribute('k2'), fade.getAttribute('k3'), blur.getAttribute('stdDeviation')], ['1.000', '0.000', '0.00'], 'fully clear: no blur left to pay for');
 
-  // Stops moving: back to zero, then the filter comes off.
-  await flushTimers(lg.IDLE_MS + 20);
-  for (let i = 0; i < 30; i++) tick(16);
+  // It stays: time passing and scrolling change nothing, and nothing is scheduled.
+  await new Promise(r => setTimeout(r, 400));
+  document.dispatchEvent(new window.Event('scroll'));
+  settle();
+  assert.ok(el.classList.contains('lg-live'), 'still a lens when nothing moves');
+  assert.equal(g.strength, 1);
+  assert.equal(frames.length, 0, 'no animation frames while it just sits there');
+
+  // Hidden (the bar's .active goes): back to the blur, then the filter comes off.
+  el.classList.remove('active');
+  await mutations();
+  settle();
   assert.deepEqual(scales(), [0, 0, 0]);
   assert.equal(fade.getAttribute('k3'), '1.000', 'back to the blur before the filter comes off');
-  assert.equal(el.classList.contains('lg-live'), false, 'at rest again: just the picture');
-
-  // A progress bar animating inside isn't movement; the bar's own slide is.
+  assert.equal(el.classList.contains('lg-live'), false, 'hidden: no filter');
   child.dispatchEvent(new window.Event('transitionrun', { bubbles: true }));
-  assert.equal(el.classList.contains('lg-live'), false);
   el.dispatchEvent(new window.Event('transitionrun'));
-  assert.ok(el.classList.contains('lg-live'));
-  await flushTimers(lg.IDLE_MS + 20);
-  for (let i = 0; i < 30; i++) tick(16);
-
-  // Hidden: nothing runs.
-  visible = false;
-  document.dispatchEvent(new window.Event('scroll'));
   assert.equal(el.classList.contains('lg-live'), false, 'hidden surfaces never refract');
-  visible = true;
+
+  // Shown again.
+  el.classList.add('active');
+  await mutations();
+  assert.ok(el.classList.contains('lg-live'), 'shown again: the lens is back');
+  settle();
 
   // A resize only moves the tiles.
   width = 600;
@@ -220,16 +221,16 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   assert.equal(filter.querySelector('feImage[result="t-br"]').getAttribute('x'), String(600 - 16)); // tile = max(radius, bezel); jsdom has no radius
   assert.equal(rampX.getAttribute('width'), '600');
   assert.ok(Math.abs(slope('rx', 'R') - 18 / 35) < 1e-3, '600 × 6% = 18 px of lens, under the cap now');
-  await flushTimers(lg.IDLE_MS + 20);
-  for (let i = 0; i < 30; i++) tick(16);
+  assert.ok(el.classList.contains('lg-live'));
 
-  // Settings → Liquid glass off: everything comes off.
+  // Settings → Liquid glass off: everything comes off; on: the lens is back.
   store.set('liquidGlass', false, true);
   assert.equal(localStorage.getItem('vault_liquid_glass'), 'false');
   assert.equal(el.classList.contains('lg-on'), false);
+  assert.equal(el.classList.contains('lg-live'), false);
   assert.equal(filter.isConnected, false, 'filter removed');
   store.set('liquidGlass', true, true);
-  assert.ok(el.classList.contains('lg-on'));
+  assert.ok(el.classList.contains('lg-on') && el.classList.contains('lg-live'));
 
   // Reduced transparency: off as well.
   media['(prefers-reduced-transparency: reduce)'] = true;
@@ -237,6 +238,25 @@ test('at rest a picture, moving refracts: ramps up, three channels, ramps to zer
   assert.equal(el.classList.contains('lg-on'), false);
   media = {};
   g.sync();
+  lg._resetLiquidGlass();
+});
+
+test('search: opening and closing the overlay shows and hides the lens', async () => {
+  const lg = await mod('utils/liquidGlass.js');
+  const backdrop = document.createElement('div');
+  backdrop.className = 'search-modal-backdrop';
+  const box = document.createElement('div');
+  box.className = 'search-modal';
+  Object.defineProperty(box, 'offsetWidth', { value: 640 });
+  Object.defineProperty(box, 'offsetHeight', { value: 317 });
+  backdrop.append(box);
+  document.body.append(backdrop);
+  lg.attachLiquidGlass(box, { bezel: 18, bend: 19, magnify: 0.05, isVisible: () => backdrop.classList.contains('active'), watch: [backdrop] });
+  assert.ok(box.classList.contains('lg-on'));
+  assert.equal(box.classList.contains('lg-live'), false, 'closed: no filter');
+  backdrop.classList.add('active');
+  await new Promise(r => setTimeout(r, 0));
+  assert.ok(box.classList.contains('lg-live'), 'open: the lens is on');
   lg._resetLiquidGlass();
 });
 
@@ -249,7 +269,7 @@ test('without Chromium: the picture, no filter, nothing to run', async () => {
   assert.ok(el.classList.contains('lg-on'));
   assert.equal(g.refracts, false);
   document.dispatchEvent(new window.Event('scroll'));
-  g.wake();
+  g.refresh();
   assert.equal(el.classList.contains('lg-live'), false);
   lg._resetLiquidGlass();
   nav.userAgent = CHROME;
@@ -271,8 +291,9 @@ test('wired in: player bar, search, stylesheet and Settings', () => {
   assert.match(css, /\.search-modal-backdrop\.active > \.search-modal\.lg-on \{ opacity: 1; \}/, 'the box fades by itself');
   assert.ok(read('css/vault.css').includes('lg-live'), 'vault.css rebuilt');
   assert.match(read('css/accessibility.css'), /prefers-reduced-transparency[\s\S]*\.mini-player[\s\S]*backdrop-filter: none !important/, 'reduced transparency still wins');
-  assert.match(read('js/components/miniPlayer.js'), /attachLiquidGlass\(miniPlayer, \{[\s\S]*wakeOnScroll: true/);
-  assert.match(read('js/components/searchModal.js'), /attachLiquidGlass\(backdrop\.querySelector\('\.search-modal'\)/);
+  assert.match(read('js/components/miniPlayer.js'), /attachLiquidGlass\(miniPlayer, \{[\s\S]*isVisible: \(\) => miniPlayer\.classList\.contains\('active'\)/);
+  assert.match(read('js/components/searchModal.js'), /attachLiquidGlass\(backdrop\.querySelector\('\.search-modal'\), \{[\s\S]*watch: \[backdrop\]/);
+  assert.doesNotMatch(read('js/utils/liquidGlass.js'), /addEventListener\('scroll'/, 'no work on scroll');
   const device = read('js/views/settings/device.js');
   assert.match(device, /id: 'liquid-glass-toggle'/);
   assert.match(device, /store\.set\('liquidGlass', e\.target\.checked, true\)/);

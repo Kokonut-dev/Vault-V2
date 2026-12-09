@@ -4,20 +4,17 @@
  * hardest (like the rounded rim of a thick slab), the bend splits into a faint
  * colour fringe (chromatic aberration), and a highlight runs along the top.
  *
- * Two states, so it costs nothing at rest:
- *   - At rest it's an image. A highlight/rim picture (drawn once per shape)
- *     sits on the edge, and the backdrop gets the plain CSS blur it always
- *     had. No SVG filter runs.
- *   - While something moves (the page scrolls under the bar, the bar slides
- *     in, the search box opens or grows, the pointer moves over it) the
- *     backdrop goes through an SVG filter. The displacement map is a lens
- *     across the whole surface (two stretched ramps, one per axis) plus the
- *     capsule normal map of the rim. It drives three feDisplacementMaps, one
- *     per colour channel at slightly different strengths, so the bend gets a
- *     fringe that grows towards the edge. The blur cross-fades to the clear,
- *     refracted backdrop as the strength ramps up. It ramps back down to the
- *     blur, and to exactly zero bend, before the filter is removed, so going
- *     back to rest is seamless.
+ * Whenever the surface is showing, its backdrop goes through an SVG filter.
+ * The displacement map is a lens across the whole surface (two stretched
+ * ramps, one per axis) plus the capsule normal map of the rim. It drives
+ * three feDisplacementMaps, one per colour channel at slightly different
+ * strengths, so the bend gets a fringe that grows towards the edge. A veil of
+ * the page colour keeps text readable over the clear lens. The highlight/rim
+ * is a picture (drawn once per shape) on top.
+ *
+ * When the surface appears, the plain CSS blur fades into the clear lens.
+ * When it hides, the lens fades back to the blur and to exactly zero bend,
+ * and the filter comes off, so a hidden surface costs nothing.
  *
  * Nothing is redrawn on a resize. The ramps stretch, the rim map is 9-slice
  * (corners drawn once per radius and bezel, edges stretched), and the
@@ -27,7 +24,6 @@
  */
 import { store } from '../store.js';
 
-export const IDLE_MS = 350;   // this long without movement counts as at rest
 export const RAMP_UP_MS = 160;
 export const RAMP_DOWN_MS = 280;
 /**
@@ -330,12 +326,12 @@ function buildFilter(id, images) {
  *   bend         how far the edge pulls the backdrop in (px at full strength)
  *   magnify      the lens across the whole surface (0.06 = about 6% larger)
  *   fringe       colour fringe where the bend is strongest (px either way)
- *   wakeOnScroll the page scrolling under it counts as movement
- *   isVisible    () => boolean; no live filter while it's hidden
+ *   isVisible    () => boolean; no filter while it's hidden
+ *   watch        elements whose class changes show or hide it (default: el)
  */
 export function attachLiquidGlass(el, opts = {}) {
   if (!el || el._liquidGlass) return el?._liquidGlass || null;
-  const o = { bezel: 16, bend: 17, magnify: 0.06, fringe: 2.5, wakeOnScroll: false, isVisible: () => true, ...opts };
+  const o = { bezel: 16, bend: 17, magnify: 0.06, fringe: 2.5, isVisible: () => true, watch: [el], ...opts };
   const id = `lg-${++nextId}`;
   const refract = canRefract();
   let parts = null;      // filter nodes, when refracting
@@ -345,12 +341,11 @@ export function attachLiquidGlass(el, opts = {}) {
   let target = 0;
   let raf = 0;
   let lastFrame = 0;
-  let lastMotion = 0;
-  let idleTimer = 0;
   let size = { w: 0, h: 0 };
   let reach = 0;         // px: the furthest any channel of the map moves a sample
   let blurPx = 0;        // the at-rest blur, which the filter fades out of
   let ro = null;
+  let mo = null;
 
   const radiusOf = () => Math.max(0, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0));
   /** The theme's blur and veil, from CSS (.lg-probe in glass.css). */
@@ -451,24 +446,16 @@ export function attachLiquidGlass(el, opts = {}) {
     }
   }
 
-  function checkIdle() {
-    idleTimer = 0;
-    const quiet = performance.now() - lastMotion;
-    if (quiet < IDLE_MS) { idleTimer = setTimeout(checkIdle, IDLE_MS - quiet); return; }
-    rampTo(0);
+  /** Refract while it's showing; fade back to the blur and drop the filter while it's hidden. */
+  function refresh() {
+    if (!on || !parts) return;
+    const want = o.isVisible() ? 1 : 0;
+    if (want !== target || (want && !el.classList.contains('lg-live'))) rampTo(want);
   }
 
-  /** Something moved: refract for a moment. */
-  function wake() {
-    if (!on || !parts || !o.isVisible()) return;
-    lastMotion = performance.now();
-    if (target !== 1) rampTo(1);
-    if (!idleTimer) idleTimer = setTimeout(checkIdle, IDLE_MS);
-  }
-
-  const onResize = () => { layout(); wake(); };
-  // Only the surface's own transitions move it (not a progress bar inside).
-  const onOwnTransition = (e) => { if (e.target === el) wake(); };
+  const onResize = () => { layout(); refresh(); };
+  // Its own show/hide transitions (not a progress bar inside).
+  const onOwnTransition = (e) => { if (e.target === el) refresh(); };
 
   function enable() {
     if (on) return;
@@ -494,9 +481,13 @@ export function attachLiquidGlass(el, opts = {}) {
         ro = new ResizeObserver(onResize);
         ro.observe(el);
       }
-      el.addEventListener('pointermove', wake, { passive: true });
+      if (typeof MutationObserver === 'function') {
+        mo = new MutationObserver(refresh);
+        for (const w of o.watch) if (w) mo.observe(w, { attributes: true, attributeFilter: ['class'] });
+      }
       el.addEventListener('transitionrun', onOwnTransition);
       el.addEventListener('transitionend', onOwnTransition);
+      refresh();
     }
   }
 
@@ -504,14 +495,13 @@ export function attachLiquidGlass(el, opts = {}) {
     if (!on) return;
     on = false;
     if (raf) cancelAnimationFrame(raf);
-    clearTimeout(idleTimer);
     raf = 0;
-    idleTimer = 0;
     strength = 0;
     target = 0;
     ro?.disconnect();
     ro = null;
-    el.removeEventListener('pointermove', wake);
+    mo?.disconnect();
+    mo = null;
     el.removeEventListener('transitionrun', onOwnTransition);
     el.removeEventListener('transitionend', onOwnTransition);
     parts?.filter.remove();
@@ -522,11 +512,10 @@ export function attachLiquidGlass(el, opts = {}) {
 
   const sync = () => (glassWanted() ? enable() : disable());
   const handle = {
-    el, wake, sync, enable, disable,
+    el, refresh, sync, enable, disable,
     get live() { return el.classList.contains('lg-live'); },
     get strength() { return strength; },
     get refracts() { return !!parts; },
-    wakeOnScroll: o.wakeOnScroll,
     detach() { disable(); instances.delete(handle); delete el._liquidGlass; },
   };
   el._liquidGlass = handle;
@@ -537,17 +526,13 @@ export function attachLiquidGlass(el, opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Movement that concerns every surface
+// Settings that concern every surface
 // ---------------------------------------------------------------------------
 
 let globalsBound = false;
 function ensureGlobalListeners() {
   if (globalsBound || typeof window === 'undefined') return;
   globalsBound = true;
-  const all = (onlyScroll) => () => { for (const g of instances) if (!onlyScroll || g.wakeOnScroll) g.wake(); };
-  document.addEventListener('scroll', all(true), { capture: true, passive: true });
-  window.addEventListener('resize', all(false), { passive: true });
-  window.addEventListener('vault:route-changed', all(true)); // the page animates in under the bar
   store.subscribe('liquidGlass', () => { for (const g of instances) g.sync(); });
   if (typeof matchMedia === 'function') {
     for (const q of ['(prefers-reduced-transparency: reduce)', '(forced-colors: active)']) {

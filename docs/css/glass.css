@@ -178,11 +178,11 @@
    The player bar and the search box: a clear lens that magnifies and bends
    what's behind it, hardest at the edge, with a colour fringe and a highlight
    along the top.
-   .lg-on    at rest. The highlight/rim is a picture (9-slice border-image on
-             ::after), and the backdrop keeps its plain blur. No filter runs.
-   .lg-live  while something moves. The backdrop goes through the SVG filter
-             (--lg-url), which fades from the blur to clear and back, then
-             saturate as before. */
+   .lg-on    the highlight/rim picture (9-slice border-image on ::after);
+             also the look while hidden, or without Chromium: the plain blur.
+   .lg-live  whenever it's showing. The backdrop goes through the SVG filter
+             (--lg-url), which fades in from the blur, then saturate as
+             before. */
 .mini-player { --lg-blur: calc(var(--glass-blur-effective) + 12px); --lg-veil: 0.55; }
 .search-modal { --lg-blur: calc(var(--glass-blur-effective) + 14px); --lg-veil: 0; } /* already dimmed behind */
 
