@@ -1,5 +1,6 @@
 /**
- * Liquid glass: the player bar and the search box are a clear glass lens.
+ * Liquid glass: the player bar, the search box and the other floating
+ * surfaces (utils/liquidGlassSurfaces.js) are a clear glass lens.
  * The whole surface magnifies and bends what's behind it, the edge bends it
  * hardest (like the rounded rim of a thick slab), the bend splits into a faint
  * colour fringe (chromatic aberration), and a highlight runs along the top.
@@ -18,7 +19,9 @@
  *
  * Nothing is redrawn on a resize. The ramps stretch, the rim map is 9-slice
  * (corners drawn once per radius and bezel, edges stretched), and the
- * amplitudes are filter attributes. The refraction needs a Chromium browser
+ * amplitudes are filter attributes. Only a pill whose height changes (its
+ * radius is half the height) gets a new shape. The shape waits until the
+ * surface first has a size, so a hidden one costs nothing to set up. The refraction needs a Chromium browser
  * (backdrop-filter with an SVG url()). Elsewhere you get the at-rest look,
  * which is just the image.
  */
@@ -346,8 +349,15 @@ export function attachLiquidGlass(el, opts = {}) {
   let blurPx = 0;        // the at-rest blur, which the filter fades out of
   let ro = null;
   let mo = null;
+  let built = false;     // shape drawn and filter set up (needs a size)
+  let shapeRadius = -1;
 
-  const radiusOf = () => Math.max(0, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0));
+  /** The corner radius, at most half the shorter side (a pill's 999px is half its height). */
+  const sized = () => el.offsetWidth > 0 && el.offsetHeight > 0;
+  const radiusOf = () => Math.min(
+    Math.max(0, Math.round(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0)),
+    Math.floor(Math.min(el.offsetWidth, el.offsetHeight) / 2),
+  );
   /** The theme's blur and veil, from CSS (.lg-probe in glass.css). */
   const probeTheme = () => {
     const probe = document.createElement('span');
@@ -453,14 +463,31 @@ export function attachLiquidGlass(el, opts = {}) {
     if (want !== target || (want && !el.classList.contains('lg-live'))) rampTo(want);
   }
 
-  const onResize = () => { layout(); refresh(); };
+  const onResize = () => {
+    if (!on) return;
+    if (!built) { build(); return; }
+    if (sized() && radiusOf() !== shapeRadius) { unbuild(); build(); return; } // a pill changed height
+    layout();
+    refresh();
+  };
   // Its own show/hide transitions (not a progress bar inside).
   const onOwnTransition = (e) => { if (e.target === el) refresh(); };
 
   function enable() {
     if (on) return;
     on = true;
-    const radius = radiusOf();
+    if (typeof ResizeObserver === 'function') {
+      ro = new ResizeObserver(onResize);
+      ro.observe(el);
+    }
+    build();
+  }
+
+  /** Draw the shape and set up the filter, once it has a size. */
+  function build() {
+    if (built || !sized()) return;
+    built = true;
+    const radius = shapeRadius = radiusOf();
     const S = Math.ceil(Math.max(radius, o.bezel));
     const k = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
     images = shapeImages(S, Math.max(0, radius - 1), o.bezel, k);
@@ -477,10 +504,6 @@ export function attachLiquidGlass(el, opts = {}) {
       el.style.setProperty('--lg-url', `url(#${id})`);
       size = { w: 0, h: 0 };
       layout();
-      if (typeof ResizeObserver === 'function') {
-        ro = new ResizeObserver(onResize);
-        ro.observe(el);
-      }
       if (typeof MutationObserver === 'function') {
         mo = new MutationObserver(refresh);
         for (const w of o.watch) if (w) mo.observe(w, { attributes: true, attributeFilter: ['class'] });
@@ -491,15 +514,13 @@ export function attachLiquidGlass(el, opts = {}) {
     }
   }
 
-  function disable() {
-    if (!on) return;
-    on = false;
+  function unbuild() {
+    if (!built) return;
+    built = false;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     strength = 0;
     target = 0;
-    ro?.disconnect();
-    ro = null;
     mo?.disconnect();
     mo = null;
     el.removeEventListener('transitionrun', onOwnTransition);
@@ -508,6 +529,14 @@ export function attachLiquidGlass(el, opts = {}) {
     parts = null;
     el.classList.remove('lg-on', 'lg-live');
     for (const p of ['--lg-rim', '--lg-rim-slice', '--lg-rim-width', '--lg-bezel', '--lg-url']) el.style.removeProperty(p);
+  }
+
+  function disable() {
+    if (!on) return;
+    on = false;
+    ro?.disconnect();
+    ro = null;
+    unbuild();
   }
 
   const sync = () => (glassWanted() ? enable() : disable());

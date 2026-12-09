@@ -38,5 +38,6 @@ export const APP_MODULES = [
   './utils/nowPlaying.js',
   './utils/scrollHints.js',
   './utils/syncplaySession.js',
+  './utils/liquidGlassSurfaces.js',
   './views/syncplay.js',
 ];

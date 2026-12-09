@@ -1,6 +1,7 @@
 /**
- * Liquid glass on the player bar and the search box, a clear lens over the
- * whole surface:
+ * Liquid glass on the player bar, the search box and the other floating
+ * surfaces (top bar, phone tab bar, menus, toasts, dialogs), a clear lens over
+ * the whole surface:
  *   - the lens ramps magnify towards the middle along each axis; the capsule
  *     normal map is neutral in the middle and samples inwards at the rim; the
  *     highlight is brightest at the top,
@@ -12,6 +13,9 @@
  *     and zero bend and the filter comes off; scrolling costs nothing,
  *   - the veil of page colour over the clear lens,
  *   - the setting, reduced transparency and hidden surfaces turn it off,
+ *   - the shape waits for a size, and a pill's radius is half its height,
+ *   - menus, toasts and dialogs get the glass when they arrive and drop it
+ *     when they leave; the top bar only once the page scrolls under it,
  *   - it's wired into the player bar, search, the stylesheet and Settings.
  */
 const test = require('node:test');
@@ -264,6 +268,8 @@ test('without Chromium: the picture, no filter, nothing to run', async () => {
   const lg = await mod('utils/liquidGlass.js');
   nav.userAgent = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
   const el = document.createElement('div');
+  Object.defineProperty(el, 'offsetWidth', { value: 300 });
+  Object.defineProperty(el, 'offsetHeight', { value: 60 });
   document.body.append(el);
   const g = lg.attachLiquidGlass(el);
   assert.ok(el.classList.contains('lg-on'));
@@ -273,6 +279,125 @@ test('without Chromium: the picture, no filter, nothing to run', async () => {
   assert.equal(el.classList.contains('lg-live'), false);
   lg._resetLiquidGlass();
   nav.userAgent = CHROME;
+});
+
+/** A div with a size we control (jsdom does no layout). */
+function box(w, h, cls = '') {
+  const el = document.createElement('div');
+  el.className = cls;
+  let size = { w, h };
+  Object.defineProperty(el, 'offsetWidth', { get: () => size.w });
+  Object.defineProperty(el, 'offsetHeight', { get: () => size.h });
+  el.resize = (nw, nh) => { size = { w: nw, h: nh }; };
+  return el;
+}
+const tick = () => new Promise(r => setTimeout(r, 0)); // MutationObserver callbacks
+
+test('the shape waits for a size; a pill\'s radius is half its height', async () => {
+  const lg = await mod('utils/liquidGlass.js');
+  const el = box(0, 0);
+  document.body.append(el);
+  const realStyle = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (node) => (node === el ? { borderTopLeftRadius: '999px' } : realStyle(node)); // jsdom has no radius
+  const g = lg.attachLiquidGlass(el, { bezel: 14, isVisible: () => el.offsetWidth > 0 });
+  assert.equal(el.classList.contains('lg-on'), false, 'hidden: nothing drawn yet');
+  assert.equal(g.refracts, false);
+  assert.equal(document.querySelectorAll('.lg-defs filter').length, 0, 'and no filter');
+
+  el.resize(360, 60); // shown (display: none → flex)
+  ros.at(-1).cb([]);
+  assert.ok(el.classList.contains('lg-on') && el.classList.contains('lg-live'), 'drawn and live once it has a size');
+  assert.equal(el.style.getPropertyValue('--lg-rim-width'), '30px', '999px → 30px: half of 60, not a 2000px picture');
+  const first = el.style.getPropertyValue('--lg-url');
+
+  el.resize(500, 60); // wider: same shape, the tiles just move
+  ros.at(-1).cb([]);
+  assert.equal(el.style.getPropertyValue('--lg-url'), first);
+  el.resize(500, 48); // a different height: a new pill
+  ros.at(-1).cb([]);
+  assert.equal(el.style.getPropertyValue('--lg-rim-width'), '24px');
+  assert.ok(el.classList.contains('lg-live'));
+  assert.equal(document.querySelectorAll('.lg-defs filter').length, 1, 'the old filter went');
+  globalThis.getComputedStyle = realStyle;
+  lg._resetLiquidGlass();
+});
+
+test('the other surfaces: menus, toasts and dialogs come and go with their glass; the top bar only when scrolled', async () => {
+  const lg = await mod('utils/liquidGlass.js');
+  const surfaces = await mod('utils/liquidGlassSurfaces.js');
+  const filters = () => document.querySelectorAll('.lg-defs filter').length;
+  document.body.innerHTML = '';
+  const header = box(990, 60, 'header glass');
+  header.id = 'header';
+  document.body.append(header);
+  const stack = document.createElement('div');
+  stack.id = 'toast-container';
+  document.body.append(stack);
+  surfaces.initLiquidGlassSurfaces();
+
+  // Top bar: transparent at the top, a lens once the page scrolls under it.
+  assert.ok(header.classList.contains('lg-on'));
+  assert.equal(header.classList.contains('lg-live'), false, 'at the top: no lens');
+  document.body.classList.add('is-scrolled');
+  await tick();
+  assert.ok(header.classList.contains('lg-live'), 'scrolled: a lens');
+  document.body.classList.remove('is-scrolled');
+  await tick();
+  for (let i = 0; i < 30; i++) { const f = frames; frames = []; f.forEach(fn => fn(performance.now() + 1000 * (i + 1))); }
+  assert.equal(header.classList.contains('lg-live'), false, 'back at the top: off again');
+  const base = filters();
+
+  // A context menu: glass when it opens, gone with it.
+  const menu = box(232, 300, 'context-menu');
+  document.body.append(menu);
+  await tick();
+  assert.ok(menu.classList.contains('lg-on'));
+  assert.equal(menu.classList.contains('lg-live'), false, 'not yet .active');
+  menu.classList.add('active');
+  await tick();
+  assert.ok(menu.classList.contains('lg-live'), 'open: a lens');
+  assert.equal(filters(), base + 1);
+  menu.remove();
+  await tick();
+  assert.equal(filters(), base, 'closed and removed: its filter goes too');
+  assert.equal(menu._liquidGlass, undefined);
+
+  // A toast, in the toast stack.
+  const t = box(320, 64, 'toast success');
+  stack.append(t);
+  await tick();
+  t.classList.add('show');
+  await tick();
+  assert.ok(t.classList.contains('lg-live'), 'toast: a lens while it shows');
+  t.remove();
+  await tick();
+  assert.equal(filters(), base);
+
+  // A dialog: the box inside the overlay, live while the overlay is .active.
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop active';
+  const dialog = box(600, 400, 'modal');
+  backdrop.append(dialog);
+  document.body.append(backdrop);
+  await tick();
+  assert.ok(dialog.classList.contains('lg-live'), 'dialog: a lens');
+  backdrop.remove();
+  await tick();
+  assert.equal(filters(), base, 'dialog closed: filter gone');
+
+  // The phone tab bar: only while it's displayed.
+  const nav = box(0, 0, 'bottom-nav');
+  nav.id = 'bottom-nav';
+  document.body.append(nav);
+  await tick();
+  assert.equal(nav.classList.contains('lg-on'), false, 'desktop: hidden, nothing drawn');
+  nav.resize(360, 60);
+  ros.at(-1).cb([]);
+  assert.ok(nav.classList.contains('lg-live'), 'phone: a lens');
+
+  surfaces._resetLiquidGlassSurfaces();
+  lg._resetLiquidGlass();
+  document.body.innerHTML = '';
 });
 
 test('wired in: player bar, search, stylesheet and Settings', () => {
@@ -294,6 +419,15 @@ test('wired in: player bar, search, stylesheet and Settings', () => {
   assert.match(read('js/components/miniPlayer.js'), /attachLiquidGlass\(miniPlayer, \{[\s\S]*isVisible: \(\) => miniPlayer\.classList\.contains\('active'\)/);
   assert.match(read('js/components/searchModal.js'), /attachLiquidGlass\(backdrop\.querySelector\('\.search-modal'\), \{[\s\S]*watch: \[backdrop\]/);
   assert.doesNotMatch(read('js/utils/liquidGlass.js'), /addEventListener\('scroll'/, 'no work on scroll');
+  assert.match(read('js/app-extras.js'), /initBottomNav\(\);\s*initLiquidGlassSurfaces\(\);/, 'the other surfaces, after the tab bar exists');
+  assert.match(css, /:is\(\.header, \.bottom-nav, \.context-menu, \.toast, \.modal\)\.lg-on\.lg-live \{[^}]*backdrop-filter: var\(--lg-url\)/, 'beats body.is-scrolled .header and the theme fills');
+  const dialogRoot = css.match(/\.modal-backdrop:has\(> \.modal\.lg-on\) \{([^}]*)\}/)[1];
+  assert.match(dialogRoot, /opacity: 1;/, 'the dialog overlay is not a backdrop root either');
+  assert.match(dialogRoot, /backdrop-filter: none;/);
+  assert.match(css, /\.toast\.lg-on,\s*\.modal\.lg-on \{ position: relative; \}/, 'room for the rim picture');
+  for (const sel of ['.sidebar', '.now-playing', '.queue-panel', '.video-']) {
+    assert.ok(!read('js/utils/liquidGlassSurfaces.js').includes(`has(node, '${sel.slice(1)}')`), `no glass on ${sel}`);
+  }
   const device = read('js/views/settings/device.js');
   assert.match(device, /id: 'liquid-glass-toggle'/);
   assert.match(device, /store\.set\('liquidGlass', e\.target\.checked, true\)/);

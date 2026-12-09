@@ -36,7 +36,8 @@
 // v38: liquid glass on the player bar and search (js/utils/liquidGlass.js, glass.css).
 // v39: liquid glass is a clear lens over the whole bar and search box.
 // v40: liquid glass stays a lens the whole time, not only while moving.
-const CACHE_NAME = 'vault-v2-shell-v40';
+// v41: liquid glass on the top bar, phone tab bar, menus, toasts and dialogs (utils/liquidGlassSurfaces.js).
+const CACHE_NAME = 'vault-v2-shell-v41';
 // Media the user saved with "Download for offline" (docs/js/app-extras.js).
 const OFFLINE_CACHE = 'vault-offline';
 const BASE_PATH = '/Vault-V2';

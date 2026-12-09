@@ -31,6 +31,7 @@ import { initScrollHints } from './utils/scrollHints.js';
 import { formatTime } from './utils/format.js';
 import { getSyncSession, setSyncSession, clearSyncSession } from './utils/syncplaySession.js';
 import { initDelight } from './utils/delight.js';
+import { initLiquidGlassSurfaces } from './utils/liquidGlassSurfaces.js';
 
 // ---------------------------------------------------------------------------
 // Multi-select (batch operations on cards)
@@ -588,6 +589,7 @@ export function initAppExtras() {
   initMultiSelect();
   initGestures();
   initBottomNav();
+  initLiquidGlassSurfaces(); // top bar, tab bar, menus, toasts, dialogs
   initScrollHints();
   initAmbient();
   initSyncPlayFollower();
