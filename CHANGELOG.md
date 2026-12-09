@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Liquid glass the whole time (branch `arena/8a045ae4-vault-v2`)
+
+### Changed
+- **The player bar and the search box are now a lens the whole time they're showing, not only while something moves.** There's no more switching back to the plain blur after a moment of stillness.
+  - When the bar appears or the search box opens, the blur fades into the lens over 160 ms. When they hide, the lens fades back to the blur and the filter comes off, so a hidden surface costs nothing.
+  - Scrolling no longer does any work: the scroll, resize and route-change listeners are gone. The lens follows show/hide instead, through a `MutationObserver` on the class (`.active` on the bar, or on the search overlay), the surface's own transitions, and a `ResizeObserver`.
+  - **Cost:** Chromium now re-renders the lens whenever the page behind the bar changes, not only during movement. The Settings help text says so: turn Liquid glass off if scrolling stutters.
+  - **Tests:** `server/test/liquid-glass.test.js` now checks that the lens is on right after showing, stays on through stillness and scrolling with no animation frames scheduled, comes off when hidden, and that the search box follows the overlay opening and closing. Checked in headless Chromium: the bar is still a lens after 3 s of stillness, the search box is a lens while open and drops the filter when closed, and there are no page errors.
+
+---
+
 ## [Unreleased] — Liquid glass: a clear lens over the whole surface (branch `arena/7ccf718b-vault-v2`)
 
 ### Changed

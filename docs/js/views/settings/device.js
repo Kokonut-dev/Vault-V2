@@ -73,7 +73,7 @@ export function appearanceSection() {
       id: 'liquid-glass-toggle',
       label: 'Liquid glass',
       help: canRefract()
-        ? 'The player bar and search turn into a clear lens that magnifies and bends what’s behind them, with a colour fringe at the edge and a highlight. The lens only runs while something moves; at rest it’s a still image over the usual blur.'
+        ? 'The player bar and search are a clear lens that magnifies and bends what’s behind them, with a colour fringe at the edge and a highlight. It uses a bit more graphics power; turn it off if scrolling stutters.'
         : 'The player bar and search get a glass rim and highlight. The lens that bends what’s behind them needs a Chromium browser (Chrome, Edge, Brave, Opera).',
       checked: store.get('liquidGlass') !== false,
       keywords: 'liquid glass refraction lens magnify distortion chromatic aberration highlight edge bend clear',
