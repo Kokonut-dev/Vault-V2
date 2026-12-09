@@ -251,6 +251,61 @@
 }
 .search-modal-backdrop.active > .search-modal.lg-on { opacity: 1; }
 
+/* ---------- The other floating surfaces (js/utils/liquidGlassSurfaces.js)
+   The top bar (once the page scrolls under it), the tab bar on phones,
+   menus, toasts and dialogs. --lg-blur is the blur each one fades from,
+   --lg-veil how much page colour covers the clear lens: more on the ones
+   with small text over the page, less on dialogs (already dimmed behind). */
+.header { --lg-blur: 12px; --lg-veil: 0.6; }
+.bottom-nav { --lg-blur: var(--glass-blur, 18px); --lg-veil: 0.55; }
+.context-menu { --lg-blur: var(--glass-blur, 18px); --lg-veil: 0.72; }
+.toast { --lg-blur: calc(var(--glass-blur-effective) + 10px); --lg-veil: 0.58; }
+.modal { --lg-blur: calc(var(--glass-blur-effective) + 12px); --lg-veil: 0.3; }
+
+/* The rim picture (::after) needs a positioned box. */
+.toast.lg-on,
+.modal.lg-on { position: relative; }
+
+/* While the lens is live their solid fill turns to a light tint (the veil
+   does the readability). Without it (other browsers, hidden, Settings off)
+   they keep their usual look. */
+:is(.header, .bottom-nav, .context-menu, .toast, .modal).lg-on.lg-live {
+  background: rgba(var(--glass-tint), 0.06);
+  backdrop-filter: var(--lg-url) saturate(190%);
+  -webkit-backdrop-filter: var(--lg-url) saturate(190%);
+}
+:is([data-theme="light"], [data-theme="warm"], [data-theme="white"]) :is(.header, .bottom-nav, .context-menu, .toast, .modal).lg-on.lg-live {
+  background: rgba(var(--glass-tint), 0.3);
+}
+
+/* Dialogs: same as the search overlay. The overlay behind a dialog must not
+   be a backdrop root, so its 10px blur becomes a 3px layer inside it, and
+   the colour, that layer and the dialog fade separately. */
+.modal-backdrop:has(> .modal.lg-on) {
+  opacity: 1;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background-color var(--duration-normal) var(--ease-out);
+}
+.modal-backdrop.active:has(> .modal.lg-on) { background: var(--overlay); }
+.modal-backdrop:has(> .modal.lg-on)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(3px) saturate(140%);
+  -webkit-backdrop-filter: blur(3px) saturate(140%);
+  opacity: 0;
+  transition: opacity var(--duration-normal) var(--ease-out);
+  pointer-events: none;
+}
+.modal-backdrop.active:has(> .modal.lg-on)::before { opacity: 1; }
+.modal.lg-on {
+  opacity: 0;
+  transition: transform var(--duration-normal) var(--ease-spring), opacity var(--duration-normal) var(--ease-out);
+}
+.modal-backdrop.active > .modal.lg-on { opacity: 1; }
+
 @media (forced-colors: active) {
   .lg-on::after { display: none; }
 }

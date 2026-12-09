@@ -1,5 +1,44 @@
 # Changelog
 
+## [Unreleased] — Liquid glass on more surfaces (branch `arena/7690c3ae-vault-v2`)
+
+### Added
+- **The clear liquid glass lens now covers the other things that float over the page, not just the player bar and search:**
+  - **The top bar**, once the page scrolls under it. At the top of a page it stays transparent, as before.
+  - **The tab bar on phones**, which sits right under the player bar.
+  - **Right-click / long-press menus.**
+  - **Toasts.**
+  - **Dialogs** (keyboard shortcuts, confirmations, prompts, bookmarks, Equalizer…).
+  - **Not covered**, on purpose:
+    - The sidebar and Now Playing stay as they are.
+    - The queue drawer is skipped: it's a tall side panel like the sidebar.
+    - The video controls are skipped: they'd bend the film and redraw every frame.
+    - Cards and rows are skipped: there are too many.
+- **How it's wired:** the new `docs/js/utils/liquidGlassSurfaces.js`, started from `initAppExtras` after the tab bar exists.
+  - One `MutationObserver` watches `<body>` (direct children only) and the toast stack.
+  - It attaches the glass when a menu, toast or dialog arrives and detaches it (filter included) when it leaves.
+  - Each surface is a lens only while it's showing: `.active`, `.show`, the overlay's `.active`, the tab bar being displayed, or `body.is-scrolled` for the top bar.
+- **Look:** each surface sets the blur it fades from and its veil in `glass.css`. Menus use 0.72 (small text over covers), toasts 0.58, the top bar 0.6, the tab bar 0.55 and dialogs 0.3 (already dimmed behind).
+  - While live, their solid fill becomes a light tint (6% dark, 30% light themes). Without the lens they look exactly as before.
+  - The dialog overlay gets the same fix as the search overlay. It was a "backdrop root" (its own blur and fading opacity), which would have shown the dialog only the overlay's dim colour. Its blur is now a 3px layer inside it, and the colour, layer and dialog fade separately.
+
+### Changed
+- **`liquidGlass.js` shape fixes:**
+  - **Waits for a size:** the shape is drawn and the filter set up only once the surface first has a size. Hidden surfaces (the mini player before anything plays, the tab bar on desktop) cost nothing to set up.
+  - **Pill radius:** the corner radius is capped at half the shorter side, so the tab bar's `999px` pill radius becomes 30px instead of a 2000×2000 picture. A pill that changes height gets a new shape; other resizes still redraw nothing.
+- **Settings → Liquid glass** help text lists the new surfaces.
+- **Tests and checks:**
+  - **Tests:** cover the deferred shape and the pill radius, menus/toasts/dialogs gaining and losing their glass and filter, the top bar following `is-scrolled`, the tab bar only while displayed, and the CSS wiring.
+  - **Headless Chromium** (dark and light):
+    - The top bar is a lens when scrolled and off at the top.
+    - The context menu, toast and shortcuts dialog are live while open, and their filters go away afterwards.
+    - The dialog overlay is no longer a backdrop root.
+    - On a 390px phone, the tab bar pill, player bar and top bar are all live.
+    - No page errors.
+  - SW cache v41.
+
+---
+
 ## [Unreleased] — Liquid glass the whole time (branch `arena/8a045ae4-vault-v2`)
 
 ### Changed
